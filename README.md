@@ -47,7 +47,7 @@ The material has two parts, both in [`/doc`](doc/):
 
 ## Follow along
 
-New lessons are released roughly once a week, most with a short video.
+New lessons are released roughly once a week; some come with a short video.
 
 - **Get notified:** watch this repository (**Watch → Custom → Releases**).
   Each lesson is published as a release.

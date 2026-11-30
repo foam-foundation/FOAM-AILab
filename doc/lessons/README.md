@@ -75,7 +75,7 @@ to fix a lesson, it's recorded in the changelog.
 ## Roadmap
 
 The lessons follow the pipeline, from source code to a published model.
-New lessons are released roughly once a week, most with a short video. To get
+New lessons are released roughly once a week; some come with a short video. To get
 notified, watch this repository (**Watch → Custom → Releases**): each lesson is
 published as a release. See [Follow along](../../README.md#follow-along) for
 other ways to keep up.
