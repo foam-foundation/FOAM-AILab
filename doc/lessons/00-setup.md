@@ -312,7 +312,7 @@ Learn how AI models are trained by building one end to end. ...
 ```
 
 Write your own text, or copy the page from the [`lesson-00` tag](https://github.com/foam-foundation/FOAM-AILab/blob/lesson-00/src/com/foamdev/ailab/About.md).
-The tag's attributes:
+The `<flow>` tag's attributes:
 
 - `name`: the flow's id. Our flows start with `AILab:`, the way foam3's use prefixes such as `MCP:`.
 - `spid`: the service provider the flow belongs to. Demo can only read data of the `aILab` service provider; without this attribute, demo would see an empty page. See the [SPID guide](https://github.com/foam-foundation/foam3/blob/development/doc/guides/SPID.md) for how service providers work.
