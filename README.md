@@ -67,7 +67,7 @@ This repository uses two licenses:
   You may use it freely in your own projects, including commercial ones.
 - **The documentation** in [`/doc`](doc/) (text, images, diagrams, media) is licensed under
   [CC BY-NC-SA 4.0](LICENSE-CONTENT).
-  Code snippets in the documentation are also available under the Apache License 2.0.
-  [![License: CC BY-NC-SA 4.0](https://img.shields.io/badge/License-CC_BY--NC--SA_4.0-lightgrey.svg)](https://creativecommons.org/licenses/by-nc-sa/4.0/)
+  [![License: CC BY-NC-SA 4.0](https://img.shields.io/badge/License-CC_BY--NC--SA_4.0-lightgrey.svg)](https://creativecommons.org/licenses/by-nc-sa/4.0/) 
+- Code snippets in the documentation are also available under the Apache License 2.0.
 
 Copyright © 2026 FOAM Foundation and contributors.
