@@ -68,6 +68,40 @@ turns it into a page in the app (lesson 0).
 - **Set `spid="aILab"`** in the tag. Without it, users other than admin see an empty page (see the [SPID guide](https://github.com/foam-foundation/foam3/blob/development/doc/guides/SPID.md)).
 - **Write each list item on one line.** FOAM's Markdown view doesn't yet continue a list item onto the next line.
 
+## Git
+
+### Update your fork
+
+Your fork has the tags that existed when you forked it. Lessons released
+later are tagged in the original repository, so add it once as `upstream`:
+
+```bash
+git remote add upstream git@github.com:foam-foundation/FOAM-AILab.git
+```
+
+Then, whenever a new lesson is out, fetch its tag:
+
+```bash
+git fetch upstream --tags
+```
+
+`git tag` lists the tags you have.
+
+### Keeping foam3 in step
+
+FOAM lives in the `foam3` folder, a git submodule. Each lesson tag records the
+FOAM version it was written with, and later lessons may use a newer one. git
+doesn't move `foam3` when you switch tags or branches, so do it yourself:
+
+```bash
+git checkout lesson-01
+git submodule update
+```
+
+- **You forgot** if `git status` shows `modified: foam3 (new commits)`. Run `git submodule update`.
+- **Let git do it for you:** `git config submodule.recurse true` makes `checkout`, `switch` and `pull` update `foam3` too, in this repository.
+- **After a foam3 update, rebuild with `-c`**, so nothing from the older FOAM is left in the build.
+
 ## Reading the docs on GitHub
 
 - **A link lands a little above or below its heading.** GitHub jumps to the heading before the images and math above it have loaded; as they appear, the text moves. Click the link again once the page has loaded and it lands exactly.
