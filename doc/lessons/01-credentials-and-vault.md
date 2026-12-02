@@ -174,16 +174,23 @@ way it merges menus and flows (see lesson 0's
 [refresher on journals](00-setup.md#6-refresher-flags-and-journals)), and this
 DAO loads it at startup.
 
-### Three ways to build a service
+### Registered at startup, created when needed
 
-A CSpec says how to build its service in one of three ways:
+When the server starts, it reads every CSpec and registers each one by name in
+the **context**, `x`, FOAM's registry of services. Registering isn't creating:
+what goes into the context under that name is a factory that knows how to
+create the service. The service itself is created the first time code asks for
+it, for example `x.get("credentialDAO")`, or at startup if the CSpec says
+`"lazy": false`.
 
-- **`serviceScript`**: code whose return value is the service, as in `credentialDAO` above. Use it when the service needs setup, such as a DAO with its journal and indexes.
-- **`serviceClass`**: the name of a class, created with its no-argument constructor. The simplest form, from `foam3/src/services.jrl`:
+The CSpec tells the factory how to create the service, in one of three ways:
+
+- **`serviceScript`**: code whose return value is the service, as in `credentialDAO` above. The factory runs it when the service is first needed.
+- **`serviceClass`**: the name of a class. The factory creates it with its no-argument constructor. From `foam3/src/services.jrl`:
   ```js
   p({"class":"foam.core.boot.CSpec", "name":"httprouter", "serviceClass":"foam.core.http.NanoRouter"})
   ```
-- **`service`**: a ready-made object written as JSON, with its properties set. The web server is one, from the same file (shortened):
+- **`service`**: the object itself, written into the CSpec: its class and the values of its properties. It's created earlier than the other two, when the server reads the CSpec from the journal, the same way a credential is created from a `p({...})` row. The factory only hands it out. The web server is one, from the same file (shortened):
   ```js
   "service": {
     "class": "foam.core.jetty.HttpServer",
@@ -195,13 +202,41 @@ A CSpec says how to build its service in one of three ways:
 If a CSpec has more than one of them, `service` wins, then `serviceClass`,
 then `serviceScript`.
 
-### Boot and the context
+| | Pros | Cons |
+|---|---|---|
+| `serviceScript` | Any setup: builders, indexes, other services from `x`, and decorators (below) | The code is a string, checked only when it runs, so a mistake shows up at runtime, not in the build |
+| `serviceClass` | The simplest form, and the class is compiled with the app | No properties can be set; any setup has to live in the class itself |
+| `service` | Properties are set without code, and a later CSpec can change them, such as the web server's port | Only for objects that properties alone can configure; there's no code to look up other services or add decorators |
 
-When the server starts, it reads every CSpec and registers each one by name in
-the **context**, `x`, FOAM's registry of services. Nothing is built yet,
-except the services marked `"lazy": false`. Code that needs a service asks the
-context for it by name, for example `x.get("credentialDAO")`, and the service
-is built on that first request.
+### Decorators
+
+A `serviceScript` is also where you'll most often meet one of FOAM's key
+patterns, the **decorator**. A decorator implements the same interface as the
+service it wraps, adds one job of its own, and passes each call on to its
+`delegate`. The `llmService` CSpec in `foam3/src/foam/core/ai/services.jrl`
+builds a chain of them:
+
+```js
+"serviceScript":"""
+  return new foam.core.ai.llm.LoggingLLMService.Builder(x)
+    .setDelegate(new foam.core.ai.llm.PMLLMService.Builder(x)
+      .setDelegate(new foam.core.ai.llm.provider.ClaudeLLMService.Builder(x).build())
+      .build())
+    .build();
+"""
+```
+
+A call to `llmService` is logged by `LoggingLLMService`, timed by
+`PMLLMService` (PM for performance measurement), and finally answered by
+`ClaudeLLMService`, which talks to the provider. Code that calls
+`x.get("llmService")` sees a single `LLMService` and knows nothing of the
+layers. Because every layer honors the same interface, one can be added,
+removed or replaced, for example `ClaudeLLMService` with `OpenAILLMService`, by
+changing the script, not the callers.
+
+`credentialDAO` works the same way, only less visibly. `EasyDAO` is a
+convenience class that chains a few common DAO decorators for you, such as the
+journal and the authorization check, chosen by the settings you give it.
 
 ### Where CSpecs come from
 
@@ -243,35 +278,82 @@ vault is built on exactly that.
 
 ## 5. From credential to secret
 
-Now the names in a credential can be followed. A shortened version of the
-code in [`OpenAILLMService`](https://github.com/foam-foundation/foam3/blob/development/src/foam/core/ai/llm/provider/OpenAILLMService.js)
-that gets its API key:
+CSpecs were a useful detour: they show how an application is put together
+from named services, and how a deployment can choose which vault keeps its
+secrets without touching any code. Now back to the credentials.
+
+As we saw, the credentials live in `credentialDAO`, a DAO service that holds
+the credential records. Each record names a vault service, `vaultSecrets`, and
+an alias in it. So when a service such as `OpenAILLMService` needs its API key,
+it finds its credential and asks it for the secret; the credential then finds
+the vault it names and resolves its alias there. Here is a shortened version of
+the code in
+[`OpenAILLMService`](https://github.com/foam-foundation/foam3/blob/development/src/foam/core/ai/llm/provider/OpenAILLMService.js)
+that does it:
 
 ```js
+{
+  // The id of the credential this service uses, a row in credentialDAO
+  class: 'String',
+  name: 'credentialId',
+  value: 'foam/llm/openai'
+},
 {
   class: 'String',
   name: 'apiKey',
   javaGetter: `
-    foam.core.auth.APIKeyCredential cred = (foam.core.auth.APIKeyCredential)
-      ((foam.dao.DAO) getX().get("credentialDAO")).find(getCredentialId());
-    if ( cred == null ) throw new RuntimeException("LLM credential not found: " + getCredentialId());
+    // Find the credential record by its id, foam/llm/openai
+    foam.core.auth.APIKeyCredential cred = (foam.core.auth.APIKeyCredential)((foam.dao.DAO) getX().get("credentialDAO")).find(getCredentialId());
+    if ( cred == null ) 
+      throw new RuntimeException("LLM credential not found: " + getCredentialId());
+
+    // Ask the credential for its secret: the credential itself resolves its alias in the vault it names, and returns the real API key
     return cred.getApiKeySecret(getX());
   `
 }
 ```
 
-1. `getX().get("credentialDAO")` asks the context for the service registered by the CSpec above, and `find` gets the credential by its id, `foam/llm/openai`.
-2. `getApiKeySecret` reads the credential's `vault` field and asks the context for that service the same way: `x.get("vaultSecrets")`.
+1. `getX().get("credentialDAO")` asks the context for the service registered by the CSpec above, and `find` gets the credential by the id in the service's `credentialId` property, `foam/llm/openai`.
+2. `getApiKeySecret` is the credential's own method. It reads the credential's `vault` field and asks the context for that service the same way: `x.get("vaultSecrets")`.
 3. The vault looks up the alias, `foam/llm/openai/api-key`, and returns the real API key.
 
 Neither the LLM service nor the credential knows what kind of vault answered.
 And because the key is fetched on every call, a key you replace in the vault is
 used on the next call, without a restart.
 
-If the **Vault** field is empty, `getApiKeySecret` returns the API key field
-as it is, so a real key typed there would work too. That shortcut exists for
-quick tests. Don't use it for a real key: the key would sit in the journal, on
-the Credentials screen, and in git if the row is committed.
+The `apiKey` field holds one of two things, and whether the credential names a
+vault decides which.
+
+**The credential names a vault.** All of foam3's LLM credentials do, for
+example Claude's:
+
+```js
+c({"class":"foam.core.auth.APIKeyCredential","id":"foam/llm/claude","serviceName":"ClaudeLLMService","vault":"vaultSecrets","apiKey":"foam/llm/claude/api-key"})
+```
+
+Because `"vault":"vaultSecrets"` is there, `apiKey` is treated as an alias.
+`getApiKeySecret` asks `vaultSecrets` for the secret stored under
+`foam/llm/claude/api-key` and returns that. If the alias isn't in the vault,
+the call fails with an error.
+
+**The credential names no vault.** Leave out `vault`, and `apiKey` is the
+value itself. `getApiKeySecret` returns it unchanged. For example, a local
+model server that accepts any key, as Ollama does, could have (an illustration,
+not a row in foam3):
+
+```js
+p({"class":"foam.core.auth.APIKeyCredential","id":"example/local-llm","apiKey":"ollama"})
+```
+
+That is deliberate: not every value a credential holds is a secret, and one
+that isn't can live in the credential itself. A real API key or token always
+is, so it always goes in the vault, and the credential holds only its alias.
+
+One case to watch: if the credential names a vault that isn't registered,
+for example because the build left out the `vault` deployment, FOAM logs
+`Vault not found` and returns the alias itself. The service then sends
+`foam/llm/openai/api-key` as its key, and the provider rejects it. If a
+provider says your key is invalid, check the log for `Vault not found` first.
 
 > 🐒 **Curious?** foam3's [Credentials & Vaults guide](https://github.com/foam-foundation/foam3/blob/development/doc/guides/CredentialManagement.md)
 > is the reference for everything in this lesson, including how a new LLM
@@ -279,10 +361,29 @@ the Credentials screen, and in git if the row is committed.
 
 ## 6. The vault
 
-A **vault** is a service that returns a secret when it's given an alias, so it
-is registered with a CSpec like any other service. foam3 doesn't register
-`vaultSecrets` by default. It comes with the `vault` deployment,
-`foam3/deployment/vault/services.jrl`:
+A **vault** is a service that returns a secret when it's given an alias. In
+FOAM that contract is the `KeyStoreManager` interface, and a vault is
+registered with a CSpec like any other service.
+
+foam3 doesn't register `vaultSecrets` by default, and that is on purpose.
+Where secrets should be kept depends on where the application runs and on the
+business behind it: a laptop, a shared test server, or a cloud account with
+its own security rules. Each deployment makes that choice.
+
+What foam3 does provide are `KeyStoreManager` implementations, to use as they
+are or as models for your own:
+
+| Class | What it does |
+|---|---|
+| `FileKeyStoreManager` | Reads `alias=secret` lines from a plain file |
+| `StorageKeyStoreManager` | Manages a Java KeyStore file, for keys and certificates |
+| `CachingKeyStoreManager` | A decorator: remembers the secrets another vault returns |
+| `EmptyKeyStoreManager` | Returns an empty secret, for tests |
+
+### For development: a file
+
+`FileKeyStoreManager` is the vault for development. foam3 registers it as
+`vaultSecrets` in the `vault` deployment, `foam3/deployment/vault/services.jrl`:
 
 ```js
 p({
@@ -297,16 +398,93 @@ p({
 })
 ```
 
-This is the development vault. A production deployment registers a different
-vault, such as a cloud secrets manager, under the same name, `vaultSecrets`.
-The credentials and the code that reads them stay the same.
+It suits development and sandbox environments well. It needs nothing but a
+file, and a team can share development keys by exchanging that one file over a
+safe channel.
 
-`FileKeyStoreManager` is the vault for development: it reads the secrets from
-a plain file. The path is relative to the app's folder, so the file is
-`/opt/aILab/var/dev-secrets.env`, outside the repository. It can't be
-committed by accident.
+> [!IMPORTANT]
+> It isn't suitable for production. The secrets sit in plain text on the
+> server, readable by anyone with access to the machine or its backups.
+> Encrypting the file doesn't solve that: the key that decrypts it is a secret
+> too, and it has to be kept somewhere. You're back where you started, a
+> chicken and egg problem.
 
-Create the file from foam3's template, readable only by you:
+### For production: a secrets manager
+
+A cloud secrets manager, such as AWS Secrets Manager, breaks that circle. The
+server doesn't hold any key to the vault. Instead, the environment it runs in
+has an identity: on AWS, the instance or container is assigned an IAM **role**,
+and a policy allows that role to read specific secrets, and nothing else. The
+server picks up short-lived credentials for its role from the environment, so
+there is no secret on disk to steal. Access is tied to where the code runs,
+every read is logged, and a secret can be rotated in one place.
+
+foam3 doesn't currently include a default AWS vault implementation, but an
+application that runs on AWS can provide its own: a class that implements
+`KeyStoreManager` and reads secrets through the AWS SDK, registered under the
+same name in the application's production deployment.
+For example, with a hypothetical `com.example.security.AWSSecretsManager`
+wrapped in the caching decorator, the CSpec would look something like this:
+
+```js
+p({
+  "class": "foam.core.boot.CSpec",
+  "name": "vaultSecrets",
+  "lazy": false,
+  "serviceScript": """
+    return new foam.core.security.CachingKeyStoreManager(
+      new com.example.security.AWSSecretsManager.Builder(x)
+        .setRegionId("us-east-1")
+        .build());
+  """
+})
+```
+
+Nothing else changes: the credentials still say `"vault":"vaultSecrets"`, and
+the code that reads them is the same. That is the CSpec and interface pattern
+from section 4, doing its job.
+
+> 🐒 **Curious?** AWS's own documentation:
+> [What is AWS Secrets Manager?](https://docs.aws.amazon.com/secretsmanager/latest/userguide/intro.html)
+> and, for the roles and policies that decide who may read a secret,
+> [Authentication and access control for AWS Secrets Manager](https://docs.aws.amazon.com/secretsmanager/latest/userguide/auth-and-access.html).
+
+### Set up the development vault
+
+Back to what this series needs. FOAM-AILab runs on your own machine, so the
+file-based vault from foam3's `vault` deployment is the right choice: no cloud
+account, no extra service, just one file that you control. Let's set it up.
+
+Here is its CSpec again for the FileKeyStoreManager, from `foam3/deployment/vault/services.jrl`:
+
+```js
+p({
+  "class": "foam.core.boot.CSpec",
+  "name": "vaultSecrets",
+  "lazy": false,
+  "serviceScript": """
+    return new foam.core.security.FileKeyStoreManager.Builder(x)
+      .setSecretsPath("../var/dev-secrets.env")
+      .build();
+  """
+})
+```
+
+`setSecretsPath` is relative to where the running app lives, not to your
+repository. The build installs the app in `/opt/aILab`, next to its `bin`,
+`journals` and `logs` folders, so the good place for our secrets file is
+`/opt/aILab/var/dev-secrets.env`.
+
+That choice is deliberate:
+
+- **It's outside the repository.** Anything in your working copy is one `git add .` away from being committed and pushed. A file that isn't there can't be committed by accident.
+- **It's where the app runs, not where its code is.** A secret belongs to a running app, not to its source. A shared sandbox server, for example, runs a build and has no checkout of the repository, so a path into the repository wouldn't exist there, while `/opt/aILab/var` does.
+- **It survives rebuilds.** `-j` clears the runtime journals, but leaves `var` alone, so your keys stay put. Every clone or branch you build uses the same file.
+
+Since we're building this app from scratch, the file doesn't exist in that
+location yet. foam3 provides a template to get us started, with a placeholder
+line for each of its aliases. Copy it into place, and make it readable only by
+you:
 
 ```bash
 mkdir -p /opt/aILab/var
@@ -328,7 +506,8 @@ foam/llm/openai/api-key=sk-REPLACE_ME
 foam/llm/deepseek/api-key=sk-REPLACE_ME
 ```
 
-The vault is a deployment, so add it to the build with `-J`, next to `demo`:
+The vault comes in its own deployment, `vault`, which the default build doesn't
+include. Add it with `-J`, next to `demo`:
 
 ```bash
 ./build.sh -Jdemo,vault -jc
@@ -348,9 +527,16 @@ From now on, build with `-Jdemo,vault`.
 
 ## 7. Your keys
 
+The vault is ready; now it needs your secrets. As section 1 showed, this
+project needs two: a Hugging Face access token, which everyone needs, and an
+OpenAI API key, only if you choose OpenAI to generate samples. Neither is used
+until a later lesson, but creating them now means the vault is complete
+before any code depends on it.
+
 ### The Hugging Face token
 
-On Hugging Face, open **Settings → Access Tokens**
+You'll use this token in lesson 10 to publish the dataset and the model. On
+Hugging Face, open **Settings → Access Tokens**
 ([huggingface.co/settings/tokens](https://huggingface.co/settings/tokens)) and
 click **Create new token**:
 
@@ -384,12 +570,30 @@ and needs no key.
 
 ## 8. Add the app's own credential
 
-foam3's credentials cover its LLM providers. Hugging Face is a service this
-app needs, so the app adds the credential itself. Aliases follow a naming
-pattern, `namespace/service/field`: foam3's start with `foam/`, so the app's
-start with `ailab/`.
+Your vault now holds the Hugging Face token, but nothing in the app points to
+it yet. The app already has three credentials, the ones foam3 ships for its
+built-in LLM providers. Hugging Face isn't one of them: foam3 doesn't know
+this app will publish models, so it doesn't provide a credential for it. We'll
+add it ourselves, at the app level, and that makes it a good example of how to
+add a credential for any service your app needs.
 
-Create `journals/credentials.jrl`:
+Remember the split from section 2, because this is where it's easiest to mix
+up:
+
+- The **secret** is the token itself. You already put it in the vault, in the previous section, and that is the only place it lives.
+- The **credential** is a record that describes how to reach the secret: its type, the vault to ask, and the alias to ask for. It holds no secret, so it goes in a journal file in the repository, like any other configuration.
+
+The alias ties the two together, so it needs a name that is clear and won't
+clash with anyone else's. Aliases follow a pattern, `namespace/service/field`.
+foam3's start with `foam/`, so the app's start with `ailab/`: this one is
+`ailab/huggingface/token`, the same name you used in the vault file.
+
+The app's own journals live in the `journals` folder of your clone, next to
+the `menus.jrl` you edited in lesson 0. Add the credential there:
+
+1. In your clone of FOAM-AILab, open the `journals` folder, for example `~/github/FOAM-AILab/journals`.
+2. Create a new file named `credentials.jrl`. The name matters: it must match foam3's `credentials.jrl`, so the build merges the two into one `credentials` journal.
+3. Copy the lines below into it, and save the file.
 
 ```js
 // Credentials the app adds next to foam3's (foam3/src/foam/core/ai/credentials.jrl).
@@ -417,26 +621,29 @@ shows four rows:
 Run `git status`: the only new file is `journals/credentials.jrl`, and it holds
 no secret. The token stays in `/opt/aILab/var`.
 
-> 🐒 **Curious?** You can also create a credential on the Credentials screen.
-> It is then stored in the runtime journal, `/opt/aILab/journals/credentials`,
-> which `-j` deletes on the next build. A credential the app always needs
-> belongs in `journals/credentials.jrl`.
 
 ## 9. Check the token
 
 Nothing in the app calls Hugging Face yet, so check the token from the command
-line. Ask Hugging Face who it belongs to, reading the token from the vault
-file:
+line. The check reads the token from the vault file, the same file and the
+same `ailab/huggingface/token` line the app will read. So if it works here, the
+app will find the right token too.
+
+Ask Hugging Face who the token belongs to:
 
 ```bash
 curl -s https://huggingface.co/api/whoami-v2 \
   -H "Authorization: Bearer $(grep '^ailab/huggingface/token=' /opt/aILab/var/dev-secrets.env | cut -d= -f2-)"
 ```
 
-The answer includes your Hugging Face user name. Reading the token from the
-file means you never type it, so it doesn't end up in your shell history. It
-also checks the exact line the vault reads: a typo in the alias makes `grep`
-find nothing, and the call fails.
+The answer includes your Hugging Face user name. That one call checks two
+things at once:
+
+- **The token works.** Hugging Face accepts it and tells you whose it is.
+- **The vault line is right.** `grep` looks for the alias exactly as the credential names it. A typo in the alias makes `grep` find nothing, and the call fails, just as the app would.
+
+And because the token is read from the file, you never type it, so it doesn't
+end up in your shell history.
 
 With an OpenAI key, the same check lists the models your key can use, at no
 cost:
@@ -450,11 +657,6 @@ curl -s https://api.openai.com/v1/models \
 > Hugging Face's own guides suggest `hf auth login`. It saves another copy of
 > the token in your home folder. Keep the vault file as the only copy.
 
-> 🐒 **Curious?** In production, only the `vaultSecrets` service changes: it
-> reads from a secrets manager in the cloud instead of a file, such as AWS
-> Secrets Manager. The credential rows stay exactly as they are. See
-> [Wiring vaultSecrets](https://github.com/foam-foundation/foam3/blob/development/doc/guides/CredentialManagement.md#wiring-vaultsecrets)
-> in the guide.
 
 ## 10. Checkpoint
 

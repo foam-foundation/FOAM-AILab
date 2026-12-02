@@ -68,6 +68,15 @@ turns it into a page in the app (lesson 0).
 - **Set `spid="aILab"`** in the tag. Without it, users other than admin see an empty page (see the [SPID guide](https://github.com/foam-foundation/foam3/blob/development/doc/guides/SPID.md)).
 - **Write each list item on one line.** FOAM's Markdown view doesn't yet continue a list item onto the next line.
 
+## Secrets
+
+Your keys live in the vault file, `/opt/aILab/var/dev-secrets.env` (lesson 1).
+
+- **Copy files with the terminal, not Finder.** Finder hides endings such as `.template`, so a copy made there may still be called `dev-secrets.env.template`, and the vault won't find it.
+- **Keep the file readable only by you:** `chmod 600 /opt/aILab/var/dev-secrets.env`.
+- **A key you change is used on the next call.** The vault reads the file each time, so there's no need to rebuild or restart.
+- **A provider says your key is invalid?** Check the log for `Vault not found`. If the build left out the `vault` deployment, the credential sends its alias instead of the key. Build with `-Jdemo,vault`.
+
 ## Git
 
 ### Update your fork
