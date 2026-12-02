@@ -8,8 +8,8 @@ and see how FOAM uses them without ever writing them into the app.
 **What you'll learn:**
 
 - The difference between authentication and authorization, and which part of a credential does which
-- How FOAM keeps a credential, which is safe to share, apart from its secret, which is not
-- How the server reads secrets from a vault, and how an app adds credentials of its own
+- How FOAM keeps a credential, which is safe to share, apart from its secret, which only the vault holds, and how an app adds credentials of its own
+- What a CSpec is, using the vault as the example: how the server builds a service from its CSpec, finds it by name, and lets each deployment choose which vault answers to that name
 
 **Before you start:**
 
@@ -101,27 +101,151 @@ Build with the usual command and log in as admin:
 ./build.sh -Jdemo -jc
 ```
 
-Open **Admin → Credentials**. foam3 already defines a credential for each LLM
-provider it supports:
+Open **Admin → Credentials**. FOAM comes with a few credentials out of the
+box, such as the ones for the LLM providers it supports out of the box:
 
-![The Credentials screen with foam3's three LLM credentials](images/01-credentials-foam3.png)
+![The Credentials screen with foam3's three LLM credentials](images/01-credentials-foam.png)
 
-Click **foam/llm/openai**. Look at the API key field: it holds
-`foam/llm/openai/api-key`, an alias, not a key. The **Vault** field says which
-vault to ask for it: `vaultSecrets`.
-
-![The OpenAI credential: a vault and an alias, no key](images/01-openai-credential.png)
-
-The rows come from `foam3/src/foam/core/ai/credentials.jrl`:
+Nobody typed these rows in. They come from a journal file in foam3,
+`foam3/src/foam/core/ai/credentials.jrl`:
 
 ```js
+c({"class":"foam.core.auth.APIKeyCredential","id":"foam/llm/claude","serviceName":"ClaudeLLMService","vault":"vaultSecrets","apiKey":"foam/llm/claude/api-key"})
 c({"class":"foam.core.auth.APIKeyCredential","id":"foam/llm/openai","serviceName":"OpenAILLMService","vault":"vaultSecrets","apiKey":"foam/llm/openai/api-key"})
+c({"class":"foam.core.auth.APIKeyCredential","id":"foam/llm/deepseek","serviceName":"DeepSeekLLMService","vault":"vaultSecrets","apiKey":"foam/llm/deepseek/api-key"})
 ```
 
-`APIKeyCredential` is the credential for any service that takes a single key
-or token. FOAM's LLM services find their credential by its id and ask it for
-the secret. A shortened version of the code in
-[`OpenAILLMService`](https://github.com/foam-foundation/foam3/blob/development/src/foam/core/ai/llm/provider/OpenAILLMService.js):
+> [!NOTE]
+> `c` marks a create and `p` a put. When journals are loaded, both add the
+> row, or merge it into an earlier one with the same id.
+
+Each row is a credential as described in section 2:
+
+- `class` is the type of credential. `APIKeyCredential` fits any service that takes a single API key or token.
+- `id` is the name code uses to find the credential.
+- `serviceName` is the FOAM service that uses it.
+- `vault` is the name of the vault to ask for the secret.
+- `apiKey` is the alias, the secret's name in that vault. It is not the API key itself.
+
+Log in as demo: there is no Credentials menu. Only admin may see credentials;
+that is FOAM's own authorization at work.
+
+Look at the names in these rows: `vaultSecrets` and `OpenAILLMService` are
+services, and the rows themselves are kept by a service too, `credentialDAO`.
+Before following a credential to its secret, it's worth seeing what a service
+is in FOAM and how one gets its name.
+
+## 4. Services and CSpecs
+
+FOAM's server is called **CORE** (Context-Oriented Runtime Environment). It
+has a single service built in: the list of all the others. Everything else,
+the web server, logging, authentication, every DAO, and soon the vault, is
+described by a **CSpec** (CORE Service Specification): a record that says how
+to build one service and the name to register it under.
+
+### A first CSpec
+
+Here is the CSpec for the DAO behind the Credentials screen, shortened, from
+`foam3/src/foam/core/auth/services.jrl`:
+
+```js
+p({
+  "class":"foam.core.boot.CSpec",
+  "name":"credentialDAO",
+  "serve":true,
+  "serviceScript":`
+    return new foam.dao.EasyDAO.Builder(x)
+      .setOf(foam.core.auth.Credential.getOwnClassInfo())
+      .setJournalType(foam.dao.JournalType.SINGLE_JOURNAL)
+      .setJournalName("credentials")
+      .build();
+  `
+})
+```
+
+- `name` is the name the service is registered under.
+- `serviceScript` is the code that builds the service (more on this below).
+- `serve` makes the service reachable from the browser. The Credentials screen reads `credentialDAO` this way.
+- `lazy` isn't set, so it has its default, `true`: the service is built the first time something asks for it. `"lazy": false` builds it at startup.
+
+`setJournalName("credentials")` is also where the rows above come from. The
+build merges every `credentials.jrl` into one `credentials.0` journal, the same
+way it merges menus and flows (see lesson 0's
+[refresher on journals](00-setup.md#6-refresher-flags-and-journals)), and this
+DAO loads it at startup.
+
+### Three ways to build a service
+
+A CSpec says how to build its service in one of three ways:
+
+- **`serviceScript`**: code whose return value is the service, as in `credentialDAO` above. Use it when the service needs setup, such as a DAO with its journal and indexes.
+- **`serviceClass`**: the name of a class, created with its no-argument constructor. The simplest form, from `foam3/src/services.jrl`:
+  ```js
+  p({"class":"foam.core.boot.CSpec", "name":"httprouter", "serviceClass":"foam.core.http.NanoRouter"})
+  ```
+- **`service`**: a ready-made object written as JSON, with its properties set. The web server is one, from the same file (shortened):
+  ```js
+  "service": {
+    "class": "foam.core.jetty.HttpServer",
+    "welcomeFiles": ["welcome"],
+    ...
+  }
+  ```
+
+If a CSpec has more than one of them, `service` wins, then `serviceClass`,
+then `serviceScript`.
+
+### Boot and the context
+
+When the server starts, it reads every CSpec and registers each one by name in
+the **context**, `x`, FOAM's registry of services. Nothing is built yet,
+except the services marked `"lazy": false`. Code that needs a service asks the
+context for it by name, for example `x.get("credentialDAO")`, and the service
+is built on that first request.
+
+### Where CSpecs come from
+
+CSpecs come from `services.jrl` files, the same way credentials come from
+`credentials.jrl`. A package that adds services has its own, so there are many
+of them, and the build merges them all into one `services.0`: foam3's first,
+then the app's, then those of each deployment you name with `-J`.
+
+When two records have the same name, the later one is merged into the earlier
+one, and only the fields it sets change. That is how an app or a deployment
+changes a framework service without copying it. Watch the order from the
+previous section, though: if foam3's record has a `serviceClass` and your
+record gives a `serviceScript`, foam3's class still wins. Clear it in your
+record with `"serviceClass":""`.
+
+> [!NOTE]
+> Notice the pattern: the same journal format holds very different things. In
+> lesson 0 it was menus, themes, flows and permissions; here it is credentials,
+> and the CSpecs that define the services themselves. From lesson 4 on, it will
+> be plain data, such as your dataset's samples. In FOAM, almost everything an
+> app is made of is data in a DAO, and a journal is how that data is written
+> down. When you wonder where something in the app comes from, look for a
+> `.jrl` file first.
+
+### A name and an interface
+
+Code asks for a service by name, and then uses it through an interface:
+`credentialDAO` is used as a `DAO`, and a vault as a `KeyStoreManager`, which
+returns a secret for an alias. Any service that implements the same interface
+can stand behind that name. Change the CSpec to instantiate a different class
+that honors the same interface contract, and the calling code doesn't change.
+That is polymorphism, chosen by configuration rather than by code, and the
+vault is built on exactly that.
+
+> 🐒 **Curious?** **Admin → Services** lists every CSpec in the running app,
+> with its status. foam3's [CORE and CSpecs guide](https://github.com/foam-foundation/foam3/blob/development/doc/guides/CORE.md)
+> explains how the server boots from them, every CSpec field, and how one
+> CSpec [overrides another](https://github.com/foam-foundation/foam3/blob/development/doc/guides/CORE.md#23-generations-and-overrides).
+
+## 5. From credential to secret
+
+Now the names in a credential can be followed. A shortened version of the
+code in [`OpenAILLMService`](https://github.com/foam-foundation/foam3/blob/development/src/foam/core/ai/llm/provider/OpenAILLMService.js)
+that gets its API key:
 
 ```js
 {
@@ -136,28 +260,29 @@ the secret. A shortened version of the code in
 }
 ```
 
-`getApiKeySecret(x)` does the work: if the credential names a vault, it asks
-the vault for the alias and returns the real key. The service never knows where
-the key was kept. And because it asks on every call, a key you replace in the
-vault is used on the next call, without a restart.
+1. `getX().get("credentialDAO")` asks the context for the service registered by the CSpec above, and `find` gets the credential by its id, `foam/llm/openai`.
+2. `getApiKeySecret` reads the credential's `vault` field and asks the context for that service the same way: `x.get("vaultSecrets")`.
+3. The vault looks up the alias, `foam/llm/openai/api-key`, and returns the real API key.
+
+Neither the LLM service nor the credential knows what kind of vault answered.
+And because the key is fetched on every call, a key you replace in the vault is
+used on the next call, without a restart.
 
 If the **Vault** field is empty, `getApiKeySecret` returns the API key field
 as it is, so a real key typed there would work too. That shortcut exists for
 quick tests. Don't use it for a real key: the key would sit in the journal, on
-this screen, and in git if the row is committed.
-
-Log in as demo: there is no Credentials menu. Only admin may see credentials;
-that is FOAM's own authorization at work.
+the Credentials screen, and in git if the row is committed.
 
 > 🐒 **Curious?** foam3's [Credentials & Vaults guide](https://github.com/foam-foundation/foam3/blob/development/doc/guides/CredentialManagement.md)
 > is the reference for everything in this lesson, including how a new LLM
 > provider is wired to its credential.
 
-## 4. The vault
+## 6. The vault
 
-A **vault** is a service that returns a secret when it's given an alias. The
-credentials above ask the one named `vaultSecrets`. foam3 provides it in the
-`vault` deployment, `foam3/deployment/vault/services.jrl`:
+A **vault** is a service that returns a secret when it's given an alias, so it
+is registered with a CSpec like any other service. foam3 doesn't register
+`vaultSecrets` by default. It comes with the `vault` deployment,
+`foam3/deployment/vault/services.jrl`:
 
 ```js
 p({
@@ -171,6 +296,10 @@ p({
   """
 })
 ```
+
+This is the development vault. A production deployment registers a different
+vault, such as a cloud secrets manager, under the same name, `vaultSecrets`.
+The credentials and the code that reads them stay the same.
 
 `FileKeyStoreManager` is the vault for development: it reads the secrets from
 a plain file. The path is relative to the app's folder, so the file is
@@ -217,7 +346,7 @@ FileKeyStoreManager,Secrets loaded,3
 
 From now on, build with `-Jdemo,vault`.
 
-## 5. Your keys
+## 7. Your keys
 
 ### The Hugging Face token
 
@@ -253,7 +382,7 @@ separately from a ChatGPT subscription. Replace the placeholder on the
 Leave the other placeholder lines as they are. Ollama runs on your own machine
 and needs no key.
 
-## 6. Add the app's own credential
+## 8. Add the app's own credential
 
 foam3's credentials cover its LLM providers. Hugging Face is a service this
 app needs, so the app adds the credential itself. Aliases follow a naming
@@ -293,7 +422,7 @@ no secret. The token stays in `/opt/aILab/var`.
 > which `-j` deletes on the next build. A credential the app always needs
 > belongs in `journals/credentials.jrl`.
 
-## 7. Check the token
+## 9. Check the token
 
 Nothing in the app calls Hugging Face yet, so check the token from the command
 line. Ask Hugging Face who it belongs to, reading the token from the vault
@@ -327,7 +456,7 @@ curl -s https://api.openai.com/v1/models \
 > [Wiring vaultSecrets](https://github.com/foam-foundation/foam3/blob/development/doc/guides/CredentialManagement.md#wiring-vaultsecrets)
 > in the guide.
 
-## 8. Checkpoint
+## 10. Checkpoint
 
 - [ ] `/opt/aILab/var/dev-secrets.env` exists, readable only by you, with your Hugging Face token.
 - [ ] The server log shows `Secrets loaded` after a build with `-Jdemo,vault`.
@@ -338,7 +467,7 @@ curl -s https://api.openai.com/v1/models \
 
 Compare with the `lesson-01` tag: `git diff lesson-00 lesson-01`.
 
-## 9. Troubleshooting
+## 11. Troubleshooting
 
 See also the [Tips](tips.md) page.
 
