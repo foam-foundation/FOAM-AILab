@@ -282,14 +282,50 @@ CSpecs were a useful detour: they show how an application is put together
 from named services, and how a deployment can choose which vault keeps its
 secrets without touching any code. Now back to the credentials.
 
-As we saw, the credentials live in `credentialDAO`, a DAO service that holds
-the credential records. Each record names a vault service, `vaultSecrets`, and
-an alias in it. So when a service such as `OpenAILLMService` needs its API key,
-it finds its credential and asks it for the secret; the credential then finds
-the vault it names and resolves its alias there. Here is a shortened version of
-the code in
-[`OpenAILLMService`](https://github.com/foam-foundation/foam3/blob/development/src/foam/core/ai/llm/provider/OpenAILLMService.js)
-that does it:
+As we saw, the credentials live in `credentialDAO`. A credential has many
+properties, and only a few of them are potentially secrets. Which ones is
+decided by the credential's type:
+
+- The base type, `Credential`, is for a service that logs in with a user name and a password. `password` is potentially a secret; `username` and `url` never are, and are always read as they are.
+- `APIKeyCredential`, the type we follow in this lesson, adds `apiKey`, which is potentially a secret too.
+
+Potentially, because whether these properties are actually treated as secrets
+is decided by the journal record: they are, only if the record names a vault in
+its `vault` field.
+
+**The credential names a vault.** In this example, properties that are potential secrets are treated as
+such: they hold aliases, the names of the secrets in that vault, and the
+vault holds the secrets themselves. All of foam3's LLM credentials work this
+way, for example Claude's:
+
+```js
+c({"class":"foam.core.auth.APIKeyCredential","id":"foam/llm/claude","serviceName":"ClaudeLLMService","vault":"vaultSecrets","apiKey":"foam/llm/claude/api-key"})
+```
+
+`apiKey` is one of `APIKeyCredential`'s potential secrets, and this record
+names a vault, `"vault":"vaultSecrets"`. So `apiKey` is treated as a secret:
+the value in its pair, `"apiKey":"foam/llm/claude/api-key"`, is not the API
+key but an alias, the name to read from `vaultSecrets`. The real API key is the
+secret stored under that alias in the vault. If the alias isn't in the vault,
+asking for the key fails with an error. Properties that aren't potential
+secrets, such as `serviceName`, hold plain values as usual.
+
+**The credential names no vault.** Leave out `vault`, however, and nothing is
+treated as a secret: its potential secrets hold the values themselves. For
+example, a local model server that accepts any key, as Ollama does, could have:
+
+```js
+p({"class":"foam.core.auth.APIKeyCredential","id":"example/local-llm","apiKey":"ollama"})
+```
+
+Here `apiKey` is `ollama`, and that is the key the service sends.
+
+That is what a credential holds. Now let's see how a service uses one. Here is
+an excerpt, shortened, from the actual implementation of
+[`OpenAILLMService`](https://github.com/foam-foundation/foam3/blob/development/src/foam/core/ai/llm/provider/OpenAILLMService.js),
+foam3's service for OpenAI's models. It uses the `APIKeyCredential`
+`foam/llm/openai`, which names `vaultSecrets` like Claude's above. When the
+service needs its API key, it finds its credential and asks it for the secret:
 
 ```js
 {
@@ -313,51 +349,43 @@ that does it:
 }
 ```
 
-1. `getX().get("credentialDAO")` asks the context for the service registered by the CSpec above, and `find` gets the credential by the id in the service's `credentialId` property, `foam/llm/openai`.
-2. `getApiKeySecret` is the credential's own method. It reads the credential's `vault` field and asks the context for that service the same way: `x.get("vaultSecrets")`.
-3. The vault looks up the alias, `foam/llm/openai/api-key`, and returns the real API key.
+1. The service finds its credential, `foam/llm/openai`.
+2. The service asks the credential for its secret, with `getApiKeySecret`.
 
-Neither the LLM service nor the credential knows what kind of vault answered.
-And because the key is fetched on every call, a key you replace in the vault is
-used on the next call, without a restart.
+Notice what the service's code doesn't do: it never checks whether the
+credential names a vault. The same two steps work for both kinds of record you
+saw above, with a vault or without. The service just asks for the API key, and
+the credential decides what that means.
 
-The `apiKey` field holds one of two things, and whether the credential names a
-vault decides which.
+That decision comes from the
+[`KeyStoreAware`](https://github.com/foam-foundation/foam3/blob/development/src/foam/core/security/KeyStoreAware.js)
+interface. The base `Credential` type implements it, so every credential gets
+the `vault` field and a method, `resolveSecret`. A credential type marks a
+property as a potential secret by reading it through `resolveSecret`:
+`getApiKeySecret` is a single line, `return resolveSecret(x, getApiKey());`.
+`resolveSecret` then does what the two cases above describe:
 
-**The credential names a vault.** All of foam3's LLM credentials do, for
-example Claude's:
+- **The record names a vault:** the value is an alias. `resolveSecret` asks that vault for the secret stored under it, and returns the secret.
+- **The record names no vault:** the value is returned as it is.
 
-```js
-c({"class":"foam.core.auth.APIKeyCredential","id":"foam/llm/claude","serviceName":"ClaudeLLMService","vault":"vaultSecrets","apiKey":"foam/llm/claude/api-key"})
-```
+The vault is found by name, like any other service, so neither the LLM service
+nor the credential knows what kind of vault answered. And because the secret is
+fetched on every call, a key you replace in the vault is used on the next call,
+without a restart.
 
-Because `"vault":"vaultSecrets"` is there, `apiKey` is treated as an alias.
-`getApiKeySecret` asks `vaultSecrets` for the secret stored under
-`foam/llm/claude/api-key` and returns that. If the alias isn't in the vault,
-the call fails with an error.
-
-**The credential names no vault.** Leave out `vault`, and `apiKey` is the
-value itself. `getApiKeySecret` returns it unchanged. For example, a local
-model server that accepts any key, as Ollama does, could have (an illustration,
-not a row in foam3):
-
-```js
-p({"class":"foam.core.auth.APIKeyCredential","id":"example/local-llm","apiKey":"ollama"})
-```
-
-That is deliberate: not every value a credential holds is a secret, and one
-that isn't can live in the credential itself. A real API key or token always
-is, so it always goes in the vault, and the credential holds only its alias.
-
-One case to watch: if the credential names a vault that isn't registered,
-for example because the build left out the `vault` deployment, FOAM logs
-`Vault not found` and returns the alias itself. The service then sends
-`foam/llm/openai/api-key` as its key, and the provider rejects it. If a
-provider says your key is invalid, check the log for `Vault not found` first.
-
-> 🐒 **Curious?** foam3's [Credentials & Vaults guide](https://github.com/foam-foundation/foam3/blob/development/doc/guides/CredentialManagement.md)
-> is the reference for everything in this lesson, including how a new LLM
-> provider is wired to its credential.
+> 🐒 **Curious?** `KeyStoreAware` isn't tied to credentials. Any class with a
+> secret to read can implement it and get the same `vault` field and
+> `resolveSecret`. Credentials are simply where secrets are most often kept,
+> which is why the base `Credential` type implements it for every credential.
+> In foam3, `OAuthProvider` uses it for its client secret, and
+> `SslContextFactory` for its keystore passwords. For the full picture, foam3's
+> [Credentials & Vaults guide](https://github.com/foam-foundation/foam3/blob/development/doc/guides/CredentialManagement.md)
+> is the reference for everything in this lesson. And a secret doesn't have to
+> be a short value: `KeyStoreAware` also has `resolveKeyStore`, which reads a
+> whole file stored in the vault as base64, such as a PKCS12 certificate
+> store, and loads it. Don't let this method's name mislead you: "keystore"
+> here means a file of keys and certificates, not the vault, which the next
+> section covers.
 
 ## 6. The vault
 
@@ -675,6 +703,7 @@ See also the [Tips](tips.md) page.
 
 - **The log says `Secrets file not found`.** The file isn't at `/opt/aILab/var/dev-secrets.env`. Check the name with `ls /opt/aILab/var`; a Finder copy may still end in `.template`.
 - **No `Secrets loaded` line at all.** The build didn't include the vault: build with `-Jdemo,vault`.
+- **A provider says your key is invalid.** Check the log for `Vault not found`. If the build left out the `vault` deployment, the credential can't find its vault and sends its alias, such as `foam/llm/openai/api-key`, as the key. Build with `-Jdemo,vault`.
 - **`curl` answers with an error about the token.** The line may have spaces around `=`, the token may be cut short, or it was refreshed on Hugging Face. Copy it again.
 - **`curl` sends no token.** `grep` found no line: the alias in the file is spelled differently from `ailab/huggingface/token`.
 - **The Hugging Face row is missing.** Check the file is `journals/credentials.jrl`, then build again.
