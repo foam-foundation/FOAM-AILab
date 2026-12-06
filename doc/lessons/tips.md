@@ -12,10 +12,10 @@ Each lesson links here instead of repeating them.
 ### The usual build
 
 ```bash
-./build.sh -Jdemo -jc
+./build.sh -Jdemo,vault -jc
 ```
 
-- `-Jdemo` adds the journals in `deployment/demo`, such as the demo user.
+- `-Jdemo,vault` adds the journals in `deployment/demo`, such as the demo user, and foam3's `vault` deployment, the development vault (lesson 1).
 - `-j` deletes the runtime journals, so you start from clean data (see below).
 - `-c` cleans the generated code before building.
 
@@ -45,7 +45,7 @@ sense, remove all build output and rebuild:
 
 ```bash
 ./build.sh -XcleanAll -o
-./build.sh -Jdemo -jc
+./build.sh -Jdemo,vault -jc
 ```
 
 `-XcleanAll` removes `build/` and the app's `lib/`. `-o` only builds, without
@@ -53,7 +53,7 @@ starting the server.
 
 ### Turning a feature on for one build
 
-`--flags:` sets a flag for one build, such as `./build.sh -Jdemo -jc --flags:ml`.
+`--flags:` sets a flag for one build, such as `./build.sh -Jdemo,vault -jc --flags:ml`.
 To turn a feature on for good, set it in the root `pom.js` with `setFlags`
 instead (lesson 0). Write flag lists without spaces, or the build fails with
 `foam: malformed flags`.

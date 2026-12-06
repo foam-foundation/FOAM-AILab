@@ -102,7 +102,7 @@ Build with the usual command and log in as admin:
 ```
 
 Open **Admin → Credentials**. FOAM comes with a few credentials out of the
-box, such as the ones for the LLM providers it supports out of the box:
+box, such as the ones for the LLM providers it supports:
 
 ![The Credentials screen with foam3's three LLM credentials](images/01-credentials-foam.png)
 
@@ -690,7 +690,7 @@ curl -s https://api.openai.com/v1/models \
 
 - [ ] `/opt/aILab/var/dev-secrets.env` exists, readable only by you, with your Hugging Face token.
 - [ ] The server log shows `Secrets loaded` after a build with `-Jdemo,vault`.
-- [ ] Admin sees four rows on **Admin → Credentials**; `ailab/huggingface` shows only its alias.
+- [ ] Admin sees four rows on **Admin → Credentials**; opening `ailab/huggingface` shows only its alias in **API Key**.
 - [ ] Demo has no Credentials menu.
 - [ ] The `curl` check answers with your Hugging Face user name.
 - [ ] `git status` shows `journals/credentials.jrl`, and no secret anywhere in the repository.
