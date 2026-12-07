@@ -622,7 +622,7 @@ The main journey:
 | token id | the token's number in the vocabulary, such as 3681 | 1 number | fixed by the vocabulary |
 | position | one slot in the sequence of tokens in the training sample, 1 to n |  | one sample |
 | embedding | the learned vector for a token id: one row of the embedding matrix, which has one row per vocabulary entry | 4,096 | **model weight:** all of training, nudged at every update |
-| main vector | the vector each position carries through the model. It starts as a copy of the learning embedding, and every block adds its updates to it | 4,096 | one forward pass |
+| main vector | the vector each position carries through the model. It starts as a copy of the learned embedding, and every block adds its updates to it | 4,096 | one forward pass |
 | logits | a score for every token in the vocabulary for the token sequence, computed from the final main vector | 32,000 | one forward pass |
 | probabilities | the logits after the softmax | 32,000 | one forward pass |
 | target | the token that really comes next at a position |  | comes with the sample |
@@ -780,7 +780,7 @@ $$
 
 The inner 5 (one per token, ▁Paris included with weight 0) matches and disappears, so the result has the same length (d) as one value vector.
 
-In shot, a position gets no information at all from any later token. Without this, the position reading ▁is could look one step ahead, see ▁Paris, and simply copy it. For four tokens of our sample:
+In short, a position gets no information at all from any later token. Without this, the position reading ▁is could look one step ahead, see ▁Paris, and simply copy it. For four tokens of our sample:
 
 ![Causal mask: which tokens each position can see](images/06c-causal-mask.png)
 
