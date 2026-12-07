@@ -19,8 +19,7 @@ and see how FOAM uses them without ever writing them into the app.
 
 **Starting point:** the `lesson-00` tag. **End state:** the `lesson-01` tag.
 
-## 0. Housekeeping: update your fork
-
+## 0. Housekeeping: update your fork and FOAM
 
 In lesson 0 you forked the repository and cloned your fork. From now on you
 keep working in that clone, and each new lesson arrives as a tag in the
@@ -44,19 +43,33 @@ The list now includes `lesson-01`. You'll use it at the end to compare your
 work, or to catch up if you get stuck. When a later lesson comes out, only
 `git fetch upstream --tags` is needed again.
 
-Continue from your own lesson 0 work. If you'd rather start clean, check out
-the tag instead:
+### Where you start
+
+This lesson starts where lesson 0 ended, and you get there in one of two
+ways:
+
+- **Keep your own lesson 0 work.** Nothing to do; stay in your clone as it is.
+- **Start clean from the `lesson-00` tag:**
+
+  ```bash
+  git checkout lesson-00
+  git submodule update
+  ```
+
+Either way, you now have lesson 0's code and lesson 0's FOAM.
+
+### Update FOAM
+
+This lesson uses a newer FOAM than lesson 0. Update the `foam3` folder to the
+version in the `lesson-01` tag:
 
 ```bash
-git checkout lesson-00
+git checkout lesson-01 -- foam3
 git submodule update
 ```
 
-> [!IMPORTANT]
-> The `lesson-01` tag uses a newer version of FOAM than `lesson-00`. Every time
-> you check out a lesson tag, run `git submodule update` as well, so the `foam3`
-> folder matches the tag. If `git status` shows `modified: foam3 (new commits)`,
-> you forgot. 
+Only `foam3` changes; your own files stay as they are. `git status` now lists
+`foam3` under "Changes to be committed", which is expected.
 
 ## 1. Third-party services: authentication and authorization
 
