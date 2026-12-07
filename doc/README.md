@@ -28,7 +28,7 @@ step with worked examples. No prior calculus or programming is needed.
 
 - [Neural Network Training Demystified](foundations/Neural-Network-Training-Demystified.md):
   from gradient descent and backpropagation to training a language model.
-  Also available as a video: [Neural Nets Demystified](https://www.youtube.com/watch?v=5WQdctBUO6M).
+  Also available as a [PDF](foundations/Neural-Network-Training-Demystified.pdf) and as a video: [Neural Nets Demystified](https://www.youtube.com/watch?v=5WQdctBUO6M).
 - [BM25 Demystified](foundations/BM25-Demystified.md): how keyword search
   ranks documents, from term rarity and saturation to the full BM25 formula,
   with a worked example.

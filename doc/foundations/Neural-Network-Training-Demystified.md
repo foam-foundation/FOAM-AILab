@@ -1,6 +1,6 @@
 # Neural Network Training Demystified: From Gradient Descent to a Language Model
 
-*By Vesna Urosev* · [![License: CC BY-NC-SA 4.0](https://img.shields.io/badge/License-CC_BY--NC--SA_4.0-lightgrey.svg)](../../LICENSE-CONTENT)
+*By Vesna Urosev* · [![License: CC BY-NC-SA 4.0](https://img.shields.io/badge/License-CC_BY--NC--SA_4.0-lightgrey.svg)](../../LICENSE-CONTENT) · Also available as a [PDF](Neural-Network-Training-Demystified.pdf)
 
 <!-- START doctoc generated TOC please keep comment here to allow auto update -->
 <!-- DON'T EDIT THIS SECTION, INSTEAD RE-RUN doctoc TO UPDATE -->
