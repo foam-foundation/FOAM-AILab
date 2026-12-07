@@ -19,44 +19,41 @@ and see how FOAM uses them without ever writing them into the app.
 
 **Starting point:** the `lesson-00` tag. **End state:** the `lesson-01` tag.
 
-## 0. Housekeeping: update your fork and FOAM
+## 0. Getting ready
 
-In lesson 0 you forked the repository and cloned your fork. From now on you
-keep working in that clone, and each new lesson arrives as a tag in the
-original repository, `foam-foundation/FOAM-AILab`. Your fork doesn't receive
-new tags by itself.
+### Your starting point
 
-To follow along, add the original repository once, under the name `upstream`:
+This lesson starts where lesson 0 ended. Each lesson arrives as a tag in the
+original repository, `foam-foundation/FOAM-AILab`, and you'll need the
+`lesson-01` tag below. Pick the way you're following the series:
 
-```bash
-git remote add upstream git@github.com:foam-foundation/FOAM-AILab.git
-```
+1. **You forked the repository and continue your lesson 0 work in your fork** (the recommended way). A fork doesn't receive new tags by itself, so add the original repository once, under the name `original`, and fetch its tags:
 
-Then fetch its tags:
+   ```bash
+   git remote add original git@github.com:foam-foundation/FOAM-AILab.git
+   git fetch original --tags
+   ```
 
-```bash
-git fetch upstream --tags
-git tag
-```
+2. **You cloned `foam-foundation/FOAM-AILab` directly and continue your lesson 0 work in that clone.** This works, but isn't recommended: you can't push to the original repository, so your work stays local. Still, this series is for learning, so if you stay with this option, fetch the tags from `origin`, which already is the original repository:
 
-The list now includes `lesson-01`. You'll use it at the end to compare your
-work, or to catch up if you get stuck. When a later lesson comes out, only
-`git fetch upstream --tags` is needed again.
+   ```bash
+   git fetch origin --tags
+   ```
 
-### Where you start
+3. **You start clean from the finished lesson 0.** Clone your fork (fork the repository on GitHub first if you haven't), fetch the tags from the original repository, and check out the `lesson-00` tag:
 
-This lesson starts where lesson 0 ended, and you get there in one of two
-ways:
+   ```bash
+   git clone --recurse-submodules git@github.com:<your-account>/FOAM-AILab.git
+   cd FOAM-AILab
+   git remote add original git@github.com:foam-foundation/FOAM-AILab.git
+   git fetch original --tags
+   git checkout lesson-00
+   git submodule update
+   ```
 
-- **Keep your own lesson 0 work.** Nothing to do; stay in your clone as it is.
-- **Start clean from the `lesson-00` tag:**
-
-  ```bash
-  git checkout lesson-00
-  git submodule update
-  ```
-
-Either way, you now have lesson 0's code and lesson 0's FOAM.
+`git tag` now lists `lesson-01`. You'll use it at the end to compare your work,
+or to catch up if you get stuck. When a later lesson comes out, only the fetch
+is needed again.
 
 ### Update FOAM
 

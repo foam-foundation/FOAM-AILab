@@ -79,20 +79,37 @@ Your keys live in the vault file, `/opt/aILab/var/dev-secrets.env` (lesson 1).
 
 ## Git
 
-### Update your fork
+### Getting a new lesson
 
-Your fork has the tags that existed when you forked it. Lessons released
-later are tagged in the original repository, so add it once as `upstream`:
+Lessons are tagged in the original repository, `foam-foundation/FOAM-AILab`.
+Whenever a new lesson is out, get its tag. How depends on the way you're
+following the series:
 
-```bash
-git remote add upstream git@github.com:foam-foundation/FOAM-AILab.git
-```
+1. **You forked the repository and work in your fork** (the recommended way). A fork has only the tags that existed when you forked it. Add the original repository once, under the name `original`, then fetch its tags:
 
-Then, whenever a new lesson is out, fetch its tag:
+   ```bash
+   git remote add original git@github.com:foam-foundation/FOAM-AILab.git
+   git fetch original --tags
+   ```
 
-```bash
-git fetch upstream --tags
-```
+   Next time, only `git fetch original --tags` is needed.
+
+2. **You cloned `foam-foundation/FOAM-AILab` directly and work in that clone.** This works, but isn't recommended: you can't push to the original repository, so your work stays local. `origin` already is the original repository, so fetch from it:
+
+   ```bash
+   git fetch origin --tags
+   ```
+
+3. **You start clean from the previous lesson's tag.** Clone your fork (fork the repository on GitHub first if you haven't), fetch the tags from the original repository, and check out that tag, for example `lesson-00`:
+
+   ```bash
+   git clone --recurse-submodules git@github.com:<your-account>/FOAM-AILab.git
+   cd FOAM-AILab
+   git remote add original git@github.com:foam-foundation/FOAM-AILab.git
+   git fetch original --tags
+   git checkout lesson-00
+   git submodule update
+   ```
 
 `git tag` lists the tags you have.
 
