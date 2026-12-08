@@ -58,6 +58,34 @@ To turn a feature on for good, set it in the root `pom.js` with `setFlags`
 instead (lesson 0). Write flag lists without spaces, or the build fails with
 `foam: malformed flags`.
 
+## Tests
+
+### Run and debug client tests in the browser
+
+Client tests are JavaScript, and run in a browser. You can run them from the
+app and debug them with the browser's developer tools, which makes a quick
+loop for test-driven development: write the test, watch it fail, change the
+code, run it again.
+
+1. Build with the test flag, which adds the tests to the app:
+
+   ```bash
+   ./build.sh -Jdemo,vault -jc --flags:test
+   ```
+
+2. As admin, open **Admin → Tests**. Run a single test with its **Run** button, or all client tests with **Run Client**. **Run Failed Client** runs only those that failed last time.
+3. To stop inside a test, open the developer tools (<kbd>Cmd</kbd>+<kbd>Option</kbd>+<kbd>I</kbd> on a Mac, <kbd>F12</kbd> on Windows and Linux), find the test's file or the code it tests in **Sources** (<kbd>Cmd</kbd>/<kbd>Ctrl</kbd>+<kbd>P</kbd> searches by file name), and set a breakpoint. Run the test again, and the browser stops there. A `debugger;` line in the code does the same.
+4. To skip the rebuild between runs, add `-l` (live reload) to the build: `./build.sh -Jdemo,vault -jc -l --flags:test`. Save a change to a `.js` file and the open page picks it up, so you can press **Run** again straight away, with no rebuild and no page reload. Live reload covers `.js` files only; a change to Java code still needs a rebuild. See foam3's [Live Reload guide](https://github.com/foam-foundation/foam3/blob/development/doc/guides/LiveReload.md).
+
+From the command line, `./build.sh client-tests` runs all client tests in a
+hidden browser, and `./build.sh client-tests:MyTest` only the one with that id.
+Add `--test-headed` to watch them in a visible browser; the app stays open
+afterwards, so you can look at the results and debug from there.
+
+Run server tests with `./build.sh server-tests`, not from the app: running all
+of them from **Admin → Tests** can make the page unresponsive. See foam3's
+[Testing guide](https://github.com/foam-foundation/foam3/blob/development/doc/guides/Testing.md).
+
 ## Markdown flows
 
 A Markdown flow is a `.md` file that starts with a `<flow .../>` tag. The build

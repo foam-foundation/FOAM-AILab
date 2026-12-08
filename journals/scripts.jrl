@@ -48,3 +48,15 @@ p({
     runScript("crawl-core");
   """
 })
+
+p({
+  "class": "foam.core.script.Script",
+  "id": "crawl-foam3",
+  "description": "All of foam3: its source (foam3/src) and its documentation (foam3/doc).",
+  "code": """
+    String[] SOURCE_PATHS = new String[] { "foam3/src", "foam3/doc" };
+    long MAX_FILE_SIZE = 100000L; // 100 KB
+
+    runScript("crawl-core");
+  """
+})
