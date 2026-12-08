@@ -1,0 +1,50 @@
+// Crawl scripts. They appear on Admin → Scripts and run with the Run button.
+// Each crawl-* script sets the paths and limits it wants, then runs crawl-core.
+// Paths are relative to the clone: the server runs from there.
+
+p({
+  "class": "foam.core.script.Script",
+  "id": "crawl-core",
+  "description": "Shared crawl code: a default for every setting, then the crawler and its counts. The crawl-* scripts set their values and run this one. Don't run it on its own.",
+  "code": """
+    import foam.core.ai.dataset.FileCrawler;
+
+    if ( SOURCE_PATHS == void )
+      throw new RuntimeException("crawl-core needs SOURCE_PATHS, the folders to crawl, so it can't run on its own. Run crawl-small instead, or another crawl-* script that sets SOURCE_PATHS and then runs crawl-core.");
+
+    // A default for every setting the calling script left out.
+    if ( FILE_EXTENSIONS == void ) FILE_EXTENSIONS = new String[] { ".js", ".java", ".md" };
+    if ( MAX_FILE_SIZE   == void ) MAX_FILE_SIZE   = 0L; // bytes; 0 = no limit
+    if ( MAX_FILES       == void ) MAX_FILES       = 0;  // 0 = no limit
+
+    FileCrawler crawler = new FileCrawler(x);
+    crawler.setSourcePaths(SOURCE_PATHS);
+    crawler.setFileExtensions(FILE_EXTENSIONS);
+    crawler.setMaxFileSize(MAX_FILE_SIZE);
+    crawler.setMaxFiles(MAX_FILES);
+
+    List items = crawler.collect(x);
+
+    // Count the files per extension.
+    Map counts = new TreeMap();
+    for ( String item : items ) {
+      String ext   = item.substring(item.lastIndexOf('.'));
+      Integer seen = counts.get(ext);
+      counts.put(ext, seen == null ? 1 : seen + 1);
+    }
+
+    print(items.size() + " files");
+    for ( String ext : counts.keySet() ) print("  " + ext + ": " + counts.get(ext));
+  """
+})
+
+p({
+  "class": "foam.core.script.Script",
+  "id": "crawl-small",
+  "description": "A small crawl: foam3's FOAM by Example guides (foam3/doc/fbe).",
+  "code": """
+    String[] SOURCE_PATHS = new String[] { "foam3/doc/fbe" };
+
+    runScript("crawl-core");
+  """
+})
