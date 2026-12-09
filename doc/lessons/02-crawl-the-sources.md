@@ -442,7 +442,8 @@ this series uses, but the list actually offers more:
 In the two server languages, `x` is the server's context, the same `x` you saw
 in lesson 1, from which services are found by name, and `print` writes to the
 script's output. The crawler reads the server's disk, so the crawl scripts are
-BeanShell.
+BeanShell. To learn more about BeanShell, see the
+[BeanShell manual](https://beanshell.github.io/v2/manual/bshmanual2.html).
 
 > 🐒 **Curious?** Tests are scripts too: FOAM's `Test` extends `Script`, so a
 > test has the same **Language**, **Code** and **Run**. Client-side tests are
