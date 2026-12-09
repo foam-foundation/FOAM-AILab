@@ -58,7 +58,7 @@ To turn a feature on for good, set it in the root `pom.js` with `setFlags`
 instead (lesson 0). Write flag lists without spaces, or the build fails with
 `foam: malformed flags`.
 
-## Tests
+## Tests and debugging
 
 ### Run and debug client tests in the browser
 
@@ -85,6 +85,31 @@ afterwards, so you can look at the results and debug from there.
 Run server tests with `./build.sh server-tests`, not from the app: running all
 of them from **Admin → Tests** can make the page unresponsive. See foam3's
 [Testing guide](https://github.com/foam-foundation/foam3/blob/development/doc/guides/Testing.md).
+
+### Debug the server's Java in your IDE
+
+You can step through the server's Java with your IDE's debugger, the way you
+step through JavaScript in the browser.
+
+1. Start the server in debug mode:
+
+   ```bash
+   ./build.sh -Jdemo,vault -jc -d
+   ```
+
+   `-d` opens port 8000 for a debugger, and compiles the Java with everything the debugger needs to show local variables. `-D9005` uses another port.
+
+2. In your IDE, attach a remote debugger to `localhost` and that port.
+3. List both source folders in the debugger's settings, handwritten first:
+   - the handwritten Java, next to the models: `src` and `foam3/src`;
+   - the Java the build generates from the models: `build/src/java`.
+
+   With both, breakpoints work in your own Java, in foam3's, and in the generated classes.
+
+4. Set a breakpoint, then do whatever runs that code, such as running a script. The server stops there.
+
+foam3's [Debugging guide](https://github.com/foam-foundation/foam3/blob/development/doc/guides/Debugging.md#java-debugging)
+has the exact setup for VS Code and IntelliJ IDEA.
 
 ## Markdown flows
 

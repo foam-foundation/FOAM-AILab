@@ -8,7 +8,7 @@ of foam3, and see how many files that one source holds.
 **What you'll learn:**
 
 - What a crawler is in FOAM, and the settings that decide which files it finds
-- How a FOAM class can keep its properties in a model and its logic in a handwritten Java class, using `FileCrawler` as the example
+- How one FOAM model supports more than one language, typically JavaScript and Java, and when to write the Java by hand, using `FileCrawler` as the example
 - How to run code on the server from a script: try it out on the screen, then keep it in a journal so it comes back on every build
 - How to embed one script in another with `runScript`, so the common logic is written once and each script sets only what's different
 
@@ -85,7 +85,7 @@ source and lists what is in it. foam3 has one built in for files, which is
 what this series needs; a crawler for web pages or a database works the same
 way.
 
-The crawler is the first stage of our ML pipeline. The later stages work
+The built-in crawler is the first stage of our ML pipeline. The later stages work
 through the list it builds: in lesson 3 a job goes through it file by file,
 and in lesson 4 the generator reads each file and sends it to an LLM.
 
@@ -95,14 +95,18 @@ foam3 describes a source of training material with the
 [`DataCrawler`](https://github.com/foam-foundation/foam3/blob/development/src/foam/core/ai/dataset/DataCrawler.js)
 interface. It has two methods:
 
-- `collect` returns the list of items to process, in order. For files, an item is a path.
-- `fetch` returns the text of one item. You'll use it in lesson 4, when the generator reads the files.
+- `collect` returns the list of items to process, in order. An item is whatever identifies one piece of the data source: a file path, a URL, or a record's id.
+- `fetch` returns the payload of one item, which may be text, code or a web page's content. You'll use it in lesson 4, when the generator reads the files.
 
 Each kind of data source gets its own crawler that implements these two
 methods. A web crawler, for example, would return URLs from `collect` and a
-page's text from `fetch`. For files, foam3 has
+page's content from `fetch`. A file crawler returns file paths from `collect`
+and a file's content from `fetch`.
+
+foam3 comes with one crawler built in, for files:
 [`FileCrawler`](https://github.com/foam-foundation/foam3/blob/development/src/foam/core/ai/dataset/FileCrawler.java).
-Its settings come from
+It's the one this series uses, and a good starting point if you write a
+crawler for the kind of data you work with. Its settings come from
 [`AbstractFileCrawler`](https://github.com/foam-foundation/foam3/blob/development/src/foam/core/ai/dataset/AbstractFileCrawler.js):
 
 | Setting | What it does | Default |
@@ -116,32 +120,274 @@ The crawler is part of foam3's dataset package, which the build includes
 only with the `ml` flag. You turned that flag on in lesson 0, so it's already
 in your app.
 
-### A modeled base, a handwritten Java class
+`FileCrawler` is interesting not just because the dataset needs it: it's also
+a good way into a FOAM topic of its own, how FOAM handles Java code. So before
+running it, let's take a closer look.
 
-Look at how `FileCrawler` is built, because it is a good example of a pattern
-you'll meet often in FOAM. It is split over two files:
+## 3. Java code in FOAM
 
-- **`AbstractFileCrawler.js`** is a FOAM model. It declares the settings above as properties, and is marked `abstract`, so nothing creates it directly. The build generates its Java class, with the getters and setters, from the model.
-- **`FileCrawler.java`** is plain, handwritten Java. It extends the generated `AbstractFileCrawler` and holds the actual work: walking the folders, filtering, sorting. Written as a `.java` file, it gets everything your IDE offers, such as completion and refactoring.
+### One model, more than one language
 
-The dataset package's
+A FOAM class is written once, as a model in a `.js` file, and that one model
+supports more than one language, typically JavaScript and Java.
+
+- **In the browser,** the model is used as it is: it's already JavaScript. When `foam.CLASS` runs, each part of the model, called an **axiom** in FOAM, such as a property or a method, adds the code that goes with it. A property, for example, gets its default value and announces every change to its value. That is what two-way data binding is built on: a view showing the property updates when the value changes, and the value updates when you edit it in the view. That code is written once, in FOAM, and is the same for every class, so no class repeats it.
+- **On the server,** the build generates a Java class from the same model, with the same axioms.
+
+`AbstractFileCrawler.js` is such a model. Here it is, shortened:
+
+```js
+foam.CLASS({
+  package: 'foam.core.ai.dataset',
+  name: 'AbstractFileCrawler',
+  abstract: true,
+  implements: ['foam.core.ai.dataset.DataCrawler'],
+
+  properties: [
+    { class: 'StringArray', name: 'sourcePaths', required: true },
+    {
+      class: 'StringArray',
+      name: 'fileExtensions',
+      factory:     function() { return ['.js', '.java', '.md']; },
+      javaFactory: `return new String[] { ".js", ".java", ".md" };`
+    },
+    { class: 'Int',  name: 'maxFiles',    value: 0 },
+    { class: 'Long', name: 'maxFileSize', value: 0 }
+  ]
+});
+```
+
+Two details in this model show how one model serves both languages:
+
+- **`factory` and `javaFactory`** on the `fileExtensions` property. Both give the same default, `.js`, `.java` and `.md`: `factory` in JavaScript, for the browser, and `javaFactory` in Java, for the server. Where the two languages need different code, the model holds both, side by side.
+- **`abstract: true`** at the top. It means nothing creates an `AbstractFileCrawler` directly. The model holds the settings, and a subclass does the work: `FileCrawler`, which you'll meet below.
+
+The whole model is about 40 lines. From them, the build generates more than
+500 lines of Java.
+Almost all of it is boilerplate, the code every class needs and nobody wants
+to write by hand:
+
+- a field, a getter and a setter for each property;
+- the code that copies and compares objects;
+- the code that converts the object to and from JSON. That is how an object crosses the network between the server and the browser.
+
+#### Where to find the Java
+
+The Java the server runs comes from two places in your clone:
+
+| Kind | Where it is | Example |
+|---|---|---|
+| **Generated** from a model | `build/src/java/`, in the folders of its package | `build/src/java/foam/core/ai/dataset/AbstractFileCrawler.java` |
+| **Handwritten** | Where it was written, next to the models | `foam3/src/foam/core/ai/dataset/FileCrawler.java` |
+
+Open the generated file now, to see what you didn't have to write. In your
+clone, you'll find it here:
+
+```
+build/src/java/foam/core/ai/dataset/AbstractFileCrawler.java
+```
+
+Next to it, open the model it was generated from:
+
+```
+foam3/src/foam/core/ai/dataset/AbstractFileCrawler.js
+```
+
+About 40 lines of model on one side, more than 500 lines of Java on the other.
+
+> [!IMPORTANT]
+> Never edit a generated file: the next build writes it again, and your change
+> is lost. The code you maintain is everything under `src`, never under
+> `build`: the models, and the handwritten Java next to them, such as
+> `FileCrawler.java`. To change the generated Java, change the model it comes
+> from.
+
+> 🐒 **Curious?** You can step through the server's Java in your IDE, just as
+> you step through JavaScript in the browser. Start the server with
+> `./build.sh -d` and attach your IDE's debugger to port 8000. For your
+> breakpoints to work in both kinds of Java, list both source folders in the
+> debugger's settings, the handwritten one first. foam3's
+> [Debugging guide](https://github.com/foam-foundation/foam3/blob/development/doc/guides/Debugging.md#java-debugging)
+> shows the setup for VS Code and IntelliJ IDEA; its
+> [Understanding Source File Locations](https://github.com/foam-foundation/foam3/blob/development/doc/guides/Debugging.md#understanding-source-file-locations)
+> explains the two folders.
+
+### Your own Java: in the model, or by hand
+
+As you just saw, most of a class's Java is generated from its axioms: the
+fields, getters, setters and the rest of the boilerplate. What the axioms
+can't generate is the logic that belongs to this class alone, such as what a
+method actually does. That Java has two places it can live.
+
+#### Embedded in the model
+
+Small pieces of Java can sit in the model itself,
+as strings, right next to the axiom they belong to. You've already seen one:
+the `javaFactory` on `AbstractFileCrawler`'s `fileExtensions` property. A
+method works the same way, with `javaCode`. The build puts each piece into the
+generated class, in the right place. foam3's dataset generator, which you'll
+meet in lesson 4, has a method written like this. It keeps at most
+`maxPerCategory` files of each kind, so that one kind of file can't crowd out
+the others:
+
+```js
+{
+  name: 'filterBatches_',
+  type: 'List',
+  args: 'List items',
+  javaCode: `
+    int max = getMaxPerCategory();
+    if ( max <= 0 ) return items;
+
+    Map<String, Integer> counts = new HashMap<>();
+    List<String>         result = new ArrayList<>();
+    for ( Object obj : items ) {
+      String item  = (String) obj;
+      String cat   = categoryOf(item);
+      int    count = counts.getOrDefault(cat, 0);
+      if ( count < max ) {
+        result.add(item);
+        counts.put(cat, count + 1);
+      }
+    }
+    return result;
+  `
+}
+```
+
+Look at its first line: `getMaxPerCategory()` is a getter the build generated
+from the model's `maxPerCategory` property. Embedded Java and generated Java
+end up in the same class, so each can use the other.
+
+This keeps the class in one place: the model, its generated Java and the
+snippets that adjust it. But your IDE sees each snippet only as a string: no
+highlighting, no completion, no errors until the build. That's fine for a few
+lines, and awkward for a whole implementation.
+
+#### In a handwritten `.java` file
+
+When a class's logic is bigger, and mostly runs on the server, it's easier to
+write it as a plain Java class that extends the generated one. `FileCrawler`
+is such a class: all its work is reading the server's disk. Here is the part
+you'd expect to write, its two methods:
+
+```java
+public class FileCrawler extends AbstractFileCrawler {
+
+  @Override
+  public List collect(X x) {
+    // walk sourcePaths, keep the files with the right extension and size,
+    // sort them, and return their paths
+  }
+
+  @Override
+  public String fetch(X x, String item) {
+    // read the file at that path and return its content
+  }
+}
+```
+
+Your IDE treats it as any Java file, with completion, refactoring and
+compile errors as you type. That is why the work lives here, while the
+settings stay in the model.
+
+If the class stays on the server, such as a backend service or a worker that
+nothing sends anywhere, that's all the Java you write. The one other step is to
+tell the build about the file. The dataset package's
 [`pom.js`](https://github.com/foam-foundation/foam3/blob/development/src/foam/core/ai/dataset/pom.js)
-lists `AbstractFileCrawler` under `files`, so the build generates it, and
-`FileCrawler` under `javaFiles`, so the build compiles the handwritten Java.
-`FileCrawler.java` also has a few lines every handwritten FOAM class needs:
-two constructors and two `ClassInfo` methods, so FOAM can identify the class
-at runtime. The properties stay in the model, not in the Java.
+lists the two crawler classes differently:
 
-foam3's guide
-[Writing Java Code in FOAM Classes](https://github.com/foam-foundation/foam3/blob/development/doc/guides/WritingJavaCode.md)
-describes this pattern, and when to choose it over `javaCode` written inside
-the model. There is a third file, `FileCrawler.js`, which is almost empty;
-lesson 3 shows why it's needed.
+```js
+files: [
+  { name: 'AbstractFileCrawler', flags: 'js|java' },  // a model: used in JS, generated in Java
+  ...
+],
+javaFiles: [
+  { name: 'FileCrawler' }                              // handwritten: compile the .java as it is
+]
+```
+
+`files` lists models. `javaFiles` lists handwritten Java, which the build
+compiles for the server as it is.
+
+But some objects that are mostly server logic also have to cross the network,
+between the server and the browser. Then a handwritten class needs a little
+more. To see why, look at how an object crosses.
+
+### Client and server
+
+You saw a service the browser can reach in lesson 1, `credentialDAO`. The
+dataset package has one too, the DAO that will hold the training samples from
+lesson 4 on. Here is its CSpec, from
+`foam3/src/foam/core/ai/dataset/services.jrl`:
+
+```js
+p({
+  "class": "foam.core.boot.CSpec",
+  "name": "datasetDAO",
+  "serve": true,
+  "client": "{\"of\":\"foam.core.ai.dataset.AlpacaSample\"}",
+  "serviceScript": """
+    return new foam.dao.EasyDAO.Builder(x)
+      .setOf(foam.core.ai.dataset.AlpacaSample.getOwnClassInfo())
+      .setJournalType(foam.dao.JournalType.SINGLE_JOURNAL)
+      .setJournalName("dataset")
+      .build();
+  """
+})
+```
+
+One CSpec gives two DAOs, one on each side:
+
+- **On the server,** the DAO that `serviceScript` builds. It stores the samples in the `dataset` journal.
+- **In the browser,** a small client DAO, described by `client`. It holds nothing itself: each call, such as a `put` or a `select`, goes over the network to the server's DAO. `"serve": true` is what lets it reach the server.
+
+The samples go back and forth as JSON, and each object names its class:
+
+```json
+{ "class": "foam.core.ai.dataset.AlpacaSample", "instruction": "...", "output": "..." }
+```
+
+The side that receives it looks the class up by that name and creates the
+object. So FOAM must be able to do two things with any class that crosses the
+network: create an object of it, and write it as JSON under its own name. A
+generated class can do both. A handwritten class that crosses needs a few
+extra lines.
+
+### What a handwritten class needs to cross the network
+
+Here is `FileCrawler` again, now with those lines:
+
+```java
+public class FileCrawler extends AbstractFileCrawler {
+
+  public FileCrawler() {}
+  public FileCrawler(X x) { super(x); }
+
+  @Override public foam.lang.ClassInfo getClassInfo()    { return foam.lang.ClassInfoImpl.forClass(getClass()); }
+  public static foam.lang.ClassInfo    getOwnClassInfo() { return foam.lang.ClassInfoImpl.forClass(FileCrawler.class); }
+
+  @Override
+  public List collect(X x) { ... }
+
+  @Override
+  public String fetch(X x, String item) { ... }
+}
+```
+
+- **Two constructors.** FOAM creates an object with the no-argument one, for example when it reads the object from JSON. Your code uses the one that takes the context, `x`.
+- **Two `ClassInfo` methods.** `ClassInfo` is how FOAM knows an object's class at runtime: its name and its properties. Without these two lines, a `FileCrawler` would report its parent's, and be written to JSON as an `AbstractFileCrawler`, which can't be created.
+- **Properties stay in the model.** A field added in the Java isn't a FOAM property: it isn't saved, shown on a screen or sent over the network. Plain Java fields are fine only for internal state.
+
+> 🐒 **Curious?** foam3's guide
+> [Writing Java Code in FOAM Classes](https://github.com/foam-foundation/foam3/blob/development/doc/guides/WritingJavaCode.md)
+> covers all of this in more detail, including the conventions for Java code
+> in FOAM, such as logging with `Loggers.logger(x, this)`.
+
+## 4. Scripts
 
 `FileCrawler` runs on the server: it reads the server's disk. So to try it,
 you need a way to run code on the server. That is what scripts are for.
-
-## 3. Scripts
 
 A **script** is a piece of code stored in the app and run when you press
 **Run**. Scripts are how you try things out on a running server, and how an
@@ -220,7 +466,7 @@ To see the difference, rebuild with `./build.sh -Jdemo,vault -jc` and open
 runtime journal. The crawl scripts below live in the repository, so they come
 back on every build.
 
-## 4. Scripts in a journal
+## 5. Scripts in a journal
 
 The app keeps its scripts in `journals/scripts.jrl`. The build merges it with
 foam3's own scripts into one `scripts` journal, so the scripts come back on
@@ -313,7 +559,7 @@ directly, and the `crawl-*` scripts won't change at all.
 > interpreter. See
 > [`Script.js`](https://github.com/foam-foundation/foam3/blob/development/src/foam/core/script/Script.js).
 
-## 5. Run `crawl-small`
+## 6. Run `crawl-small`
 
 Rebuild:
 
@@ -354,7 +600,7 @@ java.lang.RuntimeException: crawl-core needs SOURCE_PATHS, the folders to crawl,
 The lines below it are the stack trace, where the error happened; the first
 line is the one to read.
 
-## 6. Change a setting
+## 7. Change a setting
 
 The FOAM by Example folder holds one more file, `flows.jrl`. The crawler
 skipped it: `.jrl` isn't in the default extensions. Add it in `crawl-small`
@@ -381,7 +627,7 @@ it; `MAX_FILE_SIZE` and `MAX_FILES` weren't set, so it used its defaults.
 Put `crawl-small` back to the default extensions before you continue, so its
 numbers match the rest of the lesson.
 
-## 7. Widen the crawl
+## 8. Widen the crawl
 
 Time to see the real size. Add a third script to `journals/scripts.jrl`,
 `crawl-foam3`, that crawls foam3's source and its documentation. Write it
@@ -438,7 +684,7 @@ long MAX_FILE_SIZE = 100000L; // 100 KB
 Run it again, and a handful of files drop out. Big generated or bundled files
 aren't good training material, and lesson 4 will be glad to skip them.
 
-## 8. The problem for the next lesson
+## 9. The problem for the next lesson
 
 About 4,000 files. In lesson 4, each one becomes at least one call to an LLM,
 and with a paid API, each call costs money. Picture `crawl-core` looping over
@@ -453,7 +699,7 @@ start a job instead of crawling directly, with checkpoints, pause and resume.
 The `crawl-*` scripts stay as they are, and a new one adds a second source,
 FOAM-Recipes.
 
-## 9. Checkpoint
+## 10. Checkpoint
 
 - [ ] `journals/scripts.jrl` holds `crawl-core`, `crawl-small` and `crawl-foam3`, and all three are listed on **Admin → Scripts** after a build.
 - [ ] `crawl-small` prints `11 files`.
@@ -463,7 +709,7 @@ FOAM-Recipes.
 
 Compare with the `lesson-02` tag: `git diff lesson-01 lesson-02`.
 
-## 10. Troubleshooting
+## 11. Troubleshooting
 
 See also the [Tips](tips.md) page.
 
