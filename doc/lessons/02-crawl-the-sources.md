@@ -9,7 +9,7 @@ of foam3, and see how many files that one source holds.
 
 - What a crawler is in FOAM, and the settings that decide which files it finds
 - How one FOAM model supports more than one language, typically JavaScript and Java, and when to write the Java by hand, using `FileCrawler` as the example
-- How to run code on the server from a script: try it out on the screen, then keep it in a journal so it comes back on every build
+- How to run code on the server from a script: try it out in the UI, then keep it in a journal so it comes back on every build
 - How to embed one script in another with `runScript`, so the common logic is written once and each script sets only what's different
 
 **Before you start:**
@@ -391,20 +391,20 @@ public class FileCrawler extends AbstractFileCrawler {
 
 ## 4. Scripts
 
-A **script** is a piece of code stored in the app, which runs when you press
-**Run**. Scripts are handy for work that isn't wired into the application, or
-not yet:
+A **script** is a piece of code stored in the app, which you can run whenever you need it, straight from the app's UI. Scripts are handy for work that has no screen of its own in the application, or doesn't have one yet:
 
 - **Administrative tasks,** such as fixing data or running a one-off import. They're needed now and then, so they don't deserve a screen of their own.
 - **Server-side features still in development.** A script can drive the new code directly, to see what it does, before anything in the app calls it.
 
 The crawl in this lesson is the second kind. Nothing in the app calls
-`FileCrawler` yet, so we will use a script will drive it.
+`FileCrawler` yet, so we will use a script to drive it.
 
-### Create one on the screen
+### Create one in the UI
 
-As admin, open **Admin → Scripts** and press **Create a New Script**. The
-form has more fields than you need today:
+The simplest way to create a script is from the app's UI. To try it, let's
+create a small one that prints the folder the server runs from. Log in as
+admin, open **Admin → Scripts**, and press **Create a New Script**. The form that opens has more fields than you need today; fill it in
+like this:
 
 - **Id:** the script's name, used to find it. Type `where-am-i`.
 - **Enabled:** a disabled script can't be run. Leave it ticked.
@@ -421,7 +421,7 @@ form has more fields than you need today:
 
 Press **Save**, then **Run**, and confirm. The output shows the folder the
 server runs from: your clone of FOAM-AILab, for example
-`/Users/you/github/FOAM-AILab`. `./build.sh` starts the server there, so a
+`/Users/you/github/foam/FOAM-AILab`. `./build.sh` starts the server there, so a
 relative path in a script, such as `foam3/doc/fbe`, means a folder inside your
 clone. The scripts in this lesson rely on that.
 
@@ -429,7 +429,9 @@ clone. The scripts in this lesson rely on that.
 
 ### Three languages
 
-The **Language** list offers three:
+For `where-am-i`, you left **Language** at its default, **BeanShell
+(Server)**, so the script ran on the server, in BeanShell. That default is what
+this series uses, but the list actually offers more:
 
 | Language | Runs on | What it is |
 |---|---|---|
@@ -449,39 +451,76 @@ BeanShell.
 > one from the app, stop it at a breakpoint, and step through the code it
 > tests. See [Run and debug client tests in the browser](tips.md#run-and-debug-client-tests-in-the-browser).
 
-### From the screen to a journal
+### From the UI to a journal
 
-The screen is the quickest place to try a script: change the code, **Save**,
+The UI is the quickest place to try a script: change the code, **Save**,
 **Run**, and repeat until it does what you want. But a script created there
-doesn't last. It is saved in the runtime journals, and `-j` deletes those
-(see [Tips](tips.md#-j-asks-before-it-deletes)).
+doesn't last. It is saved in the runtime journals, which you'll often clean
+up during development by adding `-j` to the build, to start again from clean
+data. That deletes the script too (see
+[Tips](tips.md#-j-asks-before-it-deletes)).
 
 So once a script works, keep it. The running app writes every script you save
-to the live journal `/opt/aILab/journals/scripts`, one `p({...})` line per
-save. Look at it now:
+to the live journal `/opt/aILab/journals/scripts`. Look at it now:
 
 ```bash
-tail -n 1 /opt/aILab/journals/scripts
+cat /opt/aILab/journals/scripts
 ```
 
-That line is `where-am-i` as the app stored it. To keep a script, copy its
-latest line into a journal file in the repository, like the menus in lesson 0
-and the credential in lesson 1. You can leave out fields that only record a
-run, such as `lastRun`, `lastDuration` and `output`.
+You'll see `where-am-i` as the app stored it:
 
-To see the difference, rebuild with `./build.sh -Jdemo,vault -jc` and open
-**Admin → Scripts** again: `where-am-i` is gone, because it was only in the
-runtime journal. The crawl scripts below live in the repository, so they come
-back on every build.
+```js
+c({
+  id:"where-am-i",
+  description:"Prints the folder the server runs from.",
+  code:
+"""print(System.getProperty("user.dir"));
+""",
+  lastModifiedBy:42,
+  lastModified:1796827929344
+})
+```
+
+To keep a script, copy its entry into a journal file in the repository, like
+the menus in lesson 0 and the credential in lesson 1. For scripts, that file
+is `journals/scripts.jrl`. Create it now:
+
+1. In your clone, open the `journals` folder, for example `~/github/FOAM-AILab/journals`. It's the folder that already holds your `menus.jrl` and `credentials.jrl`.
+2. Create a new file in it named `scripts.jrl`, so its full path is `journals/scripts.jrl` in your clone.
+3. Copy the `where-am-i` entry into it, with two changes:
+   - **Change `c(` to `p(`.** The app writes `c` when it saves a new object, and `p` when it saves a change to one. `p` means "put": if an object with that id already exists, the entry is merged into it, so entries add up. That's what the journals in the repository rely on, as in every `.jrl` file so far, so use `p` there.
+   - **Leave out `lastModifiedBy` and `lastModified`.** They record who saved the script and when, which means nothing in the repository.
+
+`journals/scripts.jrl` now holds:
+
+```js
+p({
+  id:"where-am-i",
+  description:"Prints the folder the server runs from.",
+  code:
+"""print(System.getProperty("user.dir"));
+"""
+})
+```
+
+Now rebuild with `-j`, which deletes the runtime journals:
+
+```bash
+./build.sh -Jdemo,vault -jc
+```
+
+Open **Admin → Scripts**: `where-am-i` is still there. The runtime journal
+is gone, but the build merged your `journals/scripts.jrl` into the app's
+`scripts` journal, so the script comes back on every build.
 
 ## 5. Scripts in a journal
 
-The app keeps its scripts in `journals/scripts.jrl`. The build merges it with
-foam3's own scripts into one `scripts` journal, so the scripts come back on
-every build.
+`journals/scripts.jrl` is where the app keeps its scripts, and you created
+it in the previous section. `where-am-i` did its job, so replace it with the
+crawl scripts:
 
-1. In your clone, open the `journals` folder.
-2. Create a new file named `scripts.jrl`.
+1. Open `journals/scripts.jrl` in your clone.
+2. Delete the `where-am-i` entry.
 3. Copy the lines below into it, and save the file.
 
 ```js
@@ -537,35 +576,72 @@ p({
 })
 ```
 
-There are two scripts, with two different jobs:
+### Two scripts, two jobs
 
-- **`crawl-core`** holds the crawl itself: it creates a `FileCrawler`, gives it its settings, calls `collect`, and prints the total and a count per extension.
+The file holds two scripts, and each has a different job:
+
+- **`crawl-core`** holds the crawl itself: it creates a `FileCrawler`, gives it its settings, calls `collect`, and prints the total and a count per extension. It doesn't know what to crawl.
 - **`crawl-small`** only says what to crawl, here foam3's
   [FOAM by Example](https://github.com/foam-foundation/foam3/tree/development/doc/fbe)
-  guides, and then runs `crawl-core` with `runScript`.
+  guides, and then embeds `crawl-core` with `runScript`. It doesn't know how to crawl.
 
-`runScript("crawl-core")` runs the code of `crawl-core` as if it were written
-at that point in `crawl-small`. So `crawl-core` sees the variables
-`crawl-small` set. For every setting the caller left out, `crawl-core` uses a
-default: in BeanShell, a variable that was never set is `void`, so
+### Reading `crawl-core`
+
+Read `crawl-core` from the top. It does five things:
+
+1. **Checks `SOURCE_PATHS`.** Without folders to crawl there is nothing to do, so it stops with an error that says what's missing.
+2. **Fills in the defaults** for the settings the calling script left out (more on this below).
+3. **Creates the crawler and gives it its settings,** with `setSourcePaths`, `setFileExtensions` and the others. These are the setters the build generated from `AbstractFileCrawler`'s properties, in section 3.
+4. **Calls `collect`,** which returns the list of file paths.
+5. **Counts the paths per extension, and prints** the total and the counts. `print` writes to the script's output.
+
+### Embedding one script in another
+
+`crawl-small` is two lines, and the second one does the work:
 
 ```java
-if ( MAX_FILES == void ) MAX_FILES = 0;
+runScript("crawl-core");
 ```
 
-means "if the calling script didn't set `MAX_FILES`, use 0". `SOURCE_PATHS`
-has no sensible default, so `crawl-core` stops with an error instead.
+This is a feature of FOAM's scripts that many FOAM developers don't know
+about. `runScript` finds the script with that id, here `crawl-core`, and runs
+its code inside the script that called it, in the same BeanShell interpreter.
+It's as if the code of `crawl-core` were pasted at that line of
+`crawl-small`. That is what **embedding** means.
 
-This split is the point of the lesson. The crawl is written once, in
-`crawl-core`. Each `crawl-*` script is a few lines that say what to crawl. A
-new crawl is a new short script, and a change to the crawl is made in one
-place: in lesson 3, `crawl-core` will start a job instead of crawling
-directly, and the `crawl-*` scripts won't change at all.
+Because both run in one interpreter, they share their variables:
 
-> 🐒 **Curious?** `runScript` is how foam3 runs BeanShell scripts that call
-> other scripts: it finds the script by its id and runs its code in the same
-> interpreter. See
-> [`Script.js`](https://github.com/foam-foundation/foam3/blob/development/src/foam/core/script/Script.js).
+- **The caller passes values in** by setting variables before `runScript`. `crawl-small` sets `SOURCE_PATHS`, and `crawl-core` reads it. The variables act like a function's parameters, without having to declare any.
+- **The embedded script can give a default** to any variable the caller didn't set. In BeanShell, a variable that was never set is `void`, so
+
+  ```java
+  if ( MAX_FILES == void ) MAX_FILES = 0;
+  ```
+
+  means "if the calling script didn't set `MAX_FILES`, use 0". A caller sets only what it wants to change, and leaves the rest to `crawl-core`.
+- **A value without a sensible default is required.** `SOURCE_PATHS` is one: there is no folder that is right for everyone. So `crawl-core` checks it first, and stops with an error if the caller didn't set it.
+- **Values come back out, too.** Variables that `crawl-core` sets, such as `items`, the list of paths, are still there in `crawl-small` after `runScript` returns, so a caller could go on to use them.
+
+`runScript` exists only for BeanShell scripts: FOAM adds it when it sets up
+the BeanShell interpreter, in
+[`Script.js`](https://github.com/foam-foundation/foam3/blob/development/src/foam/core/script/Script.js).
+JShell and JavaScript scripts don't have it.
+
+### Start simple, then grow
+
+Why split the crawl at all, rather than write one script? Because the crawl
+is written once, in `crawl-core`, and each `crawl-*` script is a few lines
+that say what to crawl. A new crawl is a new short script, and a change to how
+the crawl works is made in one place.
+
+That matters right away. Today `crawl-core` is the simplest thing that works:
+it crawls directly, in one go, and prints. For 11 files, that's fine. In
+lesson 3 it won't be: `crawl-core` will start a job instead, which can pause,
+resume and show its progress. Only `crawl-core` changes; `crawl-small`, and
+any other `crawl-*` script you write, stays exactly as it is.
+
+The series works this way throughout: start with the simplest version that
+works, see where it falls short, and improve it one step at a time.
 
 ## 6. Run `crawl-small`
 
@@ -663,11 +739,8 @@ p({
 
 </details>
 
-Rebuild. **Admin → Scripts** now lists all three crawl scripts:
-
-![The Scripts screen with crawl-core, crawl-small and crawl-foam3](images/02-scripts-list.png)
-
-Run `crawl-foam3`. The count jumps from 11 to about 4,000, most
+Rebuild. **Admin → Scripts** now lists all three crawl scripts: `crawl-core`,
+`crawl-small` and `crawl-foam3`. Run `crawl-foam3`. The count jumps from 11 to about 4,000, most
 of them `.js` files. The exact number depends on your foam3 version.
 
 The log now has a line for each folder, and a total:
