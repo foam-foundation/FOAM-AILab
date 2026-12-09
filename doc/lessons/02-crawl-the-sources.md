@@ -319,14 +319,19 @@ more. To see why, look at how an object crosses.
 You saw a service the browser can reach in lesson 1, `credentialDAO`. The
 dataset package has one too, the DAO that will hold the training samples from
 lesson 4 on. Here is its CSpec, from
-`foam3/src/foam/core/ai/dataset/services.jrl`:
+`foam3/src/foam/core/ai/dataset/services.jrl`. The comments are ours, added
+for this lesson:
 
 ```js
 p({
   "class": "foam.core.boot.CSpec",
   "name": "datasetDAO",
-  "serve": true,
+  "serve": true,                     // the server offers this service over the network
+
+  // CLIENT: the DAO in the browser, which sends each call to the server
   "client": "{\"of\":\"foam.core.ai.dataset.AlpacaSample\"}",
+
+  // SERVER: the DAO on the server, which stores the samples
   "serviceScript": """
     return new foam.dao.EasyDAO.Builder(x)
       .setOf(foam.core.ai.dataset.AlpacaSample.getOwnClassInfo())
@@ -339,8 +344,8 @@ p({
 
 One CSpec gives two DAOs, one on each side:
 
-- **On the server,** the DAO that `serviceScript` builds. It stores the samples in the `dataset` journal.
-- **In the browser,** a small client DAO, described by `client`. It holds nothing itself: each call, such as a `put` or a `select`, goes over the network to the server's DAO. `"serve": true` is what lets it reach the server.
+- **On the server,** the DAO that `serviceScript` builds. It stores the samples in the `dataset` journal. `serviceScript` is one of the three ways a CSpec can create its service; see [lesson 1](01-credentials-and-vault.md#registered-at-startup-created-when-needed) for all three.
+- **In the browser,** a small client DAO, described by `client`. It holds nothing itself: each call, such as a `put` or a `select`, goes over the network to the server's DAO. That only works because of `"serve": true`: it makes the server offer its DAO over the network, so the client can call it.
 
 The samples go back and forth as JSON, and each object names its class:
 
@@ -386,12 +391,15 @@ public class FileCrawler extends AbstractFileCrawler {
 
 ## 4. Scripts
 
-`FileCrawler` runs on the server: it reads the server's disk. So to try it,
-you need a way to run code on the server. That is what scripts are for.
+A **script** is a piece of code stored in the app, which runs when you press
+**Run**. Scripts are handy for work that isn't wired into the application, or
+not yet:
 
-A **script** is a piece of code stored in the app and run when you press
-**Run**. Scripts are how you try things out on a running server, and how an
-app keeps small tasks ready to run, such as a crawl.
+- **Administrative tasks,** such as fixing data or running a one-off import. They're needed now and then, so they don't deserve a screen of their own.
+- **Server-side features still in development.** A script can drive the new code directly, to see what it does, before anything in the app calls it.
+
+The crawl in this lesson is the second kind. Nothing in the app calls
+`FileCrawler` yet, so we will use a script will drive it.
 
 ### Create one on the screen
 
