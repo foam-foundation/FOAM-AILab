@@ -720,5 +720,5 @@ See also the [Tips](tips.md) page.
 
 ## Next
 
-[Lesson 2: Crawl the sources](README.md#roadmap): find every file the dataset
-will be built from.
+[Lesson 2: Crawl the sources](README.md#roadmap): find the files the dataset
+will be built from, starting with foam3.

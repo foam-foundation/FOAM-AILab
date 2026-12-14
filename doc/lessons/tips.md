@@ -58,6 +58,59 @@ To turn a feature on for good, set it in the root `pom.js` with `setFlags`
 instead (lesson 0). Write flag lists without spaces, or the build fails with
 `foam: malformed flags`.
 
+## Tests and debugging
+
+### Run and debug client tests in the browser
+
+Client tests are JavaScript, and run in a browser. You can run them from the
+app and debug them with the browser's developer tools, which makes a quick
+loop for test-driven development: write the test, watch it fail, change the
+code, run it again.
+
+1. Build with the test flag, which adds the tests to the app:
+
+   ```bash
+   ./build.sh -Jdemo,vault -jc --flags:test
+   ```
+
+2. As admin, open **Admin → Tests**. Run a single test with its **Run** button, or all client tests with **Run Client**. **Run Failed Client** runs only those that failed last time.
+3. To stop inside a test, open the developer tools (<kbd>Cmd</kbd>+<kbd>Option</kbd>+<kbd>I</kbd> on a Mac, <kbd>F12</kbd> on Windows and Linux), find the test's file or the code it tests in **Sources** (<kbd>Cmd</kbd>/<kbd>Ctrl</kbd>+<kbd>P</kbd> searches by file name), and set a breakpoint. Run the test again, and the browser stops there. A `debugger;` line in the code does the same.
+4. To skip the rebuild between runs, add `-l` (live reload) to the build: `./build.sh -Jdemo,vault -jc -l --flags:test`. Save a change to a `.js` file and the open page picks it up, so you can press **Run** again straight away, with no rebuild and no page reload. Live reload covers `.js` files only; a change to Java code still needs a rebuild. See foam3's [Live Reload guide](https://github.com/foam-foundation/foam3/blob/development/doc/guides/LiveReload.md).
+
+From the command line, `./build.sh client-tests` runs all client tests in a
+hidden browser, and `./build.sh client-tests:MyTest` only the one with that id.
+Add `--test-headed` to watch them in a visible browser; the app stays open
+afterwards, so you can look at the results and debug from there.
+
+Run server tests with `./build.sh server-tests`, not from the app: running all
+of them from **Admin → Tests** can make the page unresponsive. See foam3's
+[Testing guide](https://github.com/foam-foundation/foam3/blob/development/doc/guides/Testing.md).
+
+### Debug the server's Java in your IDE
+
+You can step through the server's Java with your IDE's debugger, the way you
+step through JavaScript in the browser.
+
+1. Start the server in debug mode:
+
+   ```bash
+   ./build.sh -Jdemo,vault -jc -d
+   ```
+
+   `-d` opens port 8000 for a debugger, and compiles the Java with everything the debugger needs to show local variables. `-D9005` uses another port.
+
+2. In your IDE, attach a remote debugger to `localhost` and that port.
+3. List both source folders in the debugger's settings, handwritten first:
+   - the handwritten Java, next to the models: `src` and `foam3/src`;
+   - the Java the build generates from the models: `build/src/java`.
+
+   With both, breakpoints work in your own Java, in foam3's, and in the generated classes.
+
+4. Set a breakpoint, then do whatever runs that code, such as running a script. The server stops there.
+
+foam3's [Debugging guide](https://github.com/foam-foundation/foam3/blob/development/doc/guides/Debugging.md#java-debugging)
+has the exact setup for VS Code and IntelliJ IDEA.
+
 ## Markdown flows
 
 A Markdown flow is a `.md` file that starts with a `<flow .../>` tag. The build
@@ -134,6 +187,7 @@ git submodule update
 
 ## Server
 
-- **Port 8080 is in use.** Another copy of the app (or something else) is running. Stop it before you build again.
+- **Stop the server** with <kbd>Ctrl</kbd>+<kbd>C</kbd>, pressed twice, in the terminal where `./build.sh` runs. This is <kbd>Ctrl</kbd> on a Mac too: <kbd>Cmd</kbd>+<kbd>C</kbd> only copies text.
+- **Port 8080 is in use.** Another copy of the app (or something else) is running. Stop it before you build again: press <kbd>Ctrl</kbd>+<kbd>C</kbd> twice in its terminal.
 - **The build fails on missing foam3 files.** The submodule isn't checked out: run `git submodule update --init`.
 - **`Permission denied (publickey)` when fetching foam3.** The repository uses SSH for `foam3`. Set up SSH keys with GitHub: see the [GitHub SSH guide](https://docs.github.com/en/authentication/connecting-to-github-with-ssh/generating-a-new-ssh-key-and-adding-it-to-the-ssh-agent).

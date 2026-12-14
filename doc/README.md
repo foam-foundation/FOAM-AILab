@@ -32,6 +32,7 @@ step with worked examples. No prior calculus or programming is needed.
 - [BM25 Demystified](foundations/BM25-Demystified.md): how keyword search
   ranks documents, from term rarity and saturation to the full BM25 formula,
   with a worked example.
+  Also available as a [PDF](foundations/BM25-Demystified.pdf).
 
 ## License
 

@@ -86,8 +86,8 @@ other ways to keep up.
 |---|---|---|---|---|
 | 0 | [Setup and the plan](00-setup.md) | Turn on FOAM's AI Model training features; see where the series is going and why | Build flags, deployments, Markdown flows | Available |
 | 1 | [Credentials and the vault](01-credentials-and-vault.md) | Store your Hugging Face token (and API key, if you use one) safely | Credentials, vaults, CSpecs | Available |
-| 2 | Crawl the sources | Find every file the dataset will be built from | Crawlers, Java classes with a client companion | Coming soon |
-| 3 | Make it a job | Run the crawl in the background, with pause, resume and checkpoints | Jobs, scripts | Coming soon |
+| 2 | Crawl the sources | Find the files the dataset will be built from, starting with foam3 | Scripts, crawlers, handwritten Java classes | Coming soon |
+| 3 | Make it a job | Run the crawl in the background, with pause, resume and checkpoints | Jobs, Java classes with a client companion | Coming soon |
 | 4 | Generate samples | Turn source code into training samples with an LLM | DAOs and journals, put to work | Coming soon |
 | 5 | Review and clean | Review samples, remove duplicates, filter out bad ones | Rules, groups and permissions | Coming soon |
 
