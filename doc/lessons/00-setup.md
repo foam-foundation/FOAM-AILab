@@ -403,5 +403,5 @@ See also the [Tips](tips.md) page.
 
 ## Next
 
-[Lesson 1: Credentials and the vault](README.md#roadmap): store your Hugging
+[Lesson 1: Credentials and the vault](01-credentials-and-vault.md): store your Hugging
 Face token safely.
