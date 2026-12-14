@@ -160,7 +160,19 @@ foam.CLASS({
 Two details in this model show how one model serves both languages:
 
 - **`factory` and `javaFactory`** on the `fileExtensions` property. Both give the same default, `.js`, `.java` and `.md`: `factory` in JavaScript, for the browser, and `javaFactory` in Java, for the server. Where the two languages need different code, the model holds both, side by side.
+
+  A property can get its default in three ways:
+
+  - **`value`**: a fixed default, such as `0` for `maxFiles`.
+  - **`factory`**: a dynamic way to set the default. It's a function, run lazily: only when the property is first read, and only if it hasn't been set.
+  - **`expression`**: a function that works the value out from other properties, and runs again whenever one of them changes.
+
 - **`abstract: true`** at the top. It means nothing creates an `AbstractFileCrawler` directly. The model holds the settings, and a subclass does the work: `FileCrawler`, which you'll meet below.
+
+> [!NOTE]
+> To find out more about FOAM models and axioms, and how they work, see
+> [Understanding FOAM Models](https://github.com/foam-foundation/foam3/blob/development/doc/tutorials/foam-tutorial.md#understanding-foam-models)
+> in the FOAM tutorial.
 
 The whole model is about 40 lines. From them, the build generates more than
 500 lines of Java.
@@ -291,11 +303,13 @@ Your IDE treats it as any Java file, with completion, refactoring and
 compile errors as you type. That is why the work lives here, while the
 settings stay in the model.
 
-If the class stays on the server, such as a backend service or a worker that
-nothing sends anywhere, that's all the Java you write. The one other step is to
-tell the build about the file. The dataset package's
-[`pom.js`](https://github.com/foam-foundation/foam3/blob/development/src/foam/core/ai/dataset/pom.js)
-lists the two crawler classes differently:
+If the class stays on the server and is never sent to the browser, such as a
+backend service, you don't need to write any more Java than this. There is
+one more step, though: the build has to know about the new file, and it
+treats handwritten Java differently from a model. You can see the difference
+in the dataset package's
+[`pom.js`](https://github.com/foam-foundation/foam3/blob/development/src/foam/core/ai/dataset/pom.js),
+which lists the two crawler classes in two separate lists:
 
 ```js
 files: [
@@ -319,8 +333,7 @@ more. To see why, look at how an object crosses.
 You saw a service the browser can reach in lesson 1, `credentialDAO`. The
 dataset package has one too, the DAO that will hold the training samples from
 lesson 4 on. Here is its CSpec, from
-`foam3/src/foam/core/ai/dataset/services.jrl`. The comments are ours, added
-for this lesson:
+`foam3/src/foam/core/ai/dataset/services.jrl`:
 
 ```js
 p({
@@ -366,12 +379,16 @@ Here is `FileCrawler` again, now with those lines:
 ```java
 public class FileCrawler extends AbstractFileCrawler {
 
+  // No-argument constructor: needed so FOAM can create a FileCrawler from JSON
+  // Constructor with the context: the better choice when you create one yourself
   public FileCrawler() {}
   public FileCrawler(X x) { super(x); }
 
+  // ClassInfo: needed so FOAM can create a FileCrawler from JSON
   @Override public foam.lang.ClassInfo getClassInfo()    { return foam.lang.ClassInfoImpl.forClass(getClass()); }
   public static foam.lang.ClassInfo    getOwnClassInfo() { return foam.lang.ClassInfoImpl.forClass(FileCrawler.class); }
 
+  // The crawler's work: list the files, then read one
   @Override
   public List collect(X x) { ... }
 
@@ -380,9 +397,16 @@ public class FileCrawler extends AbstractFileCrawler {
 }
 ```
 
-- **Two constructors.** FOAM creates an object with the no-argument one, for example when it reads the object from JSON. Your code uses the one that takes the context, `x`.
-- **Two `ClassInfo` methods.** `ClassInfo` is how FOAM knows an object's class at runtime: its name and its properties. Without these two lines, a `FileCrawler` would report its parent's, and be written to JSON as an `AbstractFileCrawler`, which can't be created.
-- **Properties stay in the model.** A field added in the Java isn't a FOAM property: it isn't saved, shown on a screen or sent over the network. Plain Java fields are fine only for internal state.
+- **Two constructors.** The no-argument one is a must: FOAM needs it to create a `FileCrawler` from JSON. When you create a `FileCrawler` from your own code, use the one that takes the context, `x`, so the new object gets your context.
+- **Two `ClassInfo` methods.** `ClassInfo` is how FOAM knows an object's class at runtime: its name and its properties. These two lines give `FileCrawler` its own `ClassInfo`, so its JSON names `FileCrawler`, and FOAM can create a `FileCrawler` from it.
+
+> [!IMPORTANT]
+> **Properties stay in the model.** A handwritten Java class can't add model
+> properties. A field added directly in Java isn't a FOAM property, so it isn't
+> serialized, and stays internal to the object; plain Java fields are fine
+> only for internal state. A property that can be configured, and has to be
+> serialized, goes in the model, for example `sourcePaths` and
+> `fileExtensions` in `AbstractFileCrawler`.
 
 > 🐒 **Curious?** foam3's guide
 > [Writing Java Code in FOAM Classes](https://github.com/foam-foundation/foam3/blob/development/doc/guides/WritingJavaCode.md)
@@ -514,11 +538,25 @@ Open **Admin → Scripts**: `where-am-i` is still there. The runtime journal
 is gone, but the build merged your `journals/scripts.jrl` into the app's
 `scripts` journal, so the script comes back on every build.
 
+> [!IMPORTANT]
+> The app has two kinds of journals:
+>
+> - **Static journals,** the `.jrl` files in the repository, such as `journals/scripts.jrl`. They are part of the build, and every build brings their entries back.
+> - **Runtime journals,** in `/opt/aILab/journals`. They hold everything entered while the app runs.
+>
+> Copy an entry from a runtime journal into a static one only when you want it
+> in every build, such as a script, a menu or a credential. Everything else
+> stays runtime data.
+
+
 ## 5. Scripts in a journal
 
-`journals/scripts.jrl` is where the app keeps its scripts, and you created
-it in the previous section. `where-am-i` did its job, so replace it with the
-crawl scripts:
+In the previous section, you created a simple script in the UI, the quick way
+to try something out while you develop, and then copied it into
+`journals/scripts.jrl` to keep it. This section starts from the other end:
+two scripts written ahead of time, which crawl the sources for the dataset.
+They go straight into `journals/scripts.jrl`, in place of `where-am-i`, which
+has done its job:
 
 1. Open `journals/scripts.jrl` in your clone.
 2. Delete the `where-am-i` entry.
@@ -688,29 +726,35 @@ line is the one to read.
 ## 7. Change a setting
 
 The FOAM by Example folder holds one more file, `flows.jrl`. The crawler
-skipped it: `.jrl` isn't in the default extensions. Add it in `crawl-small`
-only, by setting `FILE_EXTENSIONS` before `runScript`:
+skipped it: `.jrl` isn't in the default extensions. Try adding it, in
+`crawl-small` only. This is a quick experiment, so make it in the UI, as you
+did with `where-am-i`:
 
-```java
-String[] SOURCE_PATHS    = new String[] { "foam3/doc/fbe" };
-String[] FILE_EXTENSIONS = new String[] { ".js", ".java", ".md", ".jrl" };
+1. Open **Admin → Scripts → `crawl-small`**.
+2. Click **Edit**, at the top right.
+3. In **Code**, set `FILE_EXTENSIONS` before `runScript`:
 
-runScript("crawl-core");
-```
+   ```java
+   String[] SOURCE_PATHS    = new String[] { "foam3/doc/fbe" };
+   String[] FILE_EXTENSIONS = new String[] { ".js", ".java", ".md", ".jrl" };
 
-Rebuild and run `crawl-small` again:
+   runScript("crawl-core");
+   ```
 
-```
-12 files
-  .jrl: 1
-  .md: 11
-```
+4. **Save**, then **Run**:
+
+   ```
+   12 files
+     .jrl: 1
+     .md: 11
+   ```
 
 `crawl-core` didn't change. It saw that `FILE_EXTENSIONS` was set and kept
 it; `MAX_FILE_SIZE` and `MAX_FILES` weren't set, so it used its defaults.
 
-Put `crawl-small` back to the default extensions before you continue, so its
-numbers match the rest of the lesson.
+Your change went to the runtime journal, not to `journals/scripts.jrl`. The
+next build with `-j` brings back `crawl-small` as the repository has it, with
+the default extensions, so its numbers match the rest of the lesson.
 
 ## 8. Widen the crawl
 
@@ -740,7 +784,14 @@ p({
 
 </details>
 
-Rebuild. **Admin → Scripts** now lists all three crawl scripts: `crawl-core`,
+Rebuild with `-j`, which also brings back `crawl-small` with the default
+extensions:
+
+```bash
+./build.sh -Jdemo,vault -jc
+```
+
+**Admin → Scripts** now lists all three crawl scripts: `crawl-core`,
 `crawl-small` and `crawl-foam3`. Run `crawl-foam3`. The count jumps from 11 to about 4,000, most
 of them `.js` files. The exact number depends on your foam3 version.
 

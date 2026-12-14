@@ -187,6 +187,7 @@ git submodule update
 
 ## Server
 
-- **Port 8080 is in use.** Another copy of the app (or something else) is running. Stop it before you build again.
+- **Stop the server** with <kbd>Ctrl</kbd>+<kbd>C</kbd>, pressed twice, in the terminal where `./build.sh` runs. This is <kbd>Ctrl</kbd> on a Mac too: <kbd>Cmd</kbd>+<kbd>C</kbd> only copies text.
+- **Port 8080 is in use.** Another copy of the app (or something else) is running. Stop it before you build again: press <kbd>Ctrl</kbd>+<kbd>C</kbd> twice in its terminal.
 - **The build fails on missing foam3 files.** The submodule isn't checked out: run `git submodule update --init`.
 - **`Permission denied (publickey)` when fetching foam3.** The repository uses SSH for `foam3`. Set up SSH keys with GitHub: see the [GitHub SSH guide](https://docs.github.com/en/authentication/connecting-to-github-with-ssh/generating-a-new-ssh-key-and-adding-it-to-the-ssh-agent).
