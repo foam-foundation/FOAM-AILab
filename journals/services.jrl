@@ -16,3 +16,18 @@ p({
   """,
   "client": `{"of":"com.foamdev.ailab.AILab"}`
 })
+
+p({
+  "class": "foam.core.boot.CSpec",
+  "name": "llmService",
+  "description": "foam3's llmService, with CostTrackingLLMService added to the stack: it logs what each run costs, by agentName, and answers dry runs itself.",
+  "serviceScript": """
+    return new foam.core.ai.llm.LoggingLLMService.Builder(x)
+      .setDelegate(new foam.core.ai.llm.CostTrackingLLMService.Builder(x)
+        .setDelegate(new foam.core.ai.llm.PMLLMService.Builder(x)
+          .setDelegate(new foam.core.ai.llm.provider.ClaudeLLMService.Builder(x).build())
+          .build())
+        .build())
+      .build();
+  """
+})

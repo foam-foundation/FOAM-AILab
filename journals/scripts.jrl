@@ -5,9 +5,12 @@
 p({
   "class": "foam.core.script.Script",
   "id": "crawl-core",
-  "description": "Shared crawl code: a default for every setting, then the crawler and its counts. The crawl-* scripts set their values and run this one. Don't run it on its own.",
+  "description": "Shared crawl code: a default for every setting, then the crawler and its counts, then a job that runs the generator over the files. The crawl-* scripts set their values and run this one. Don't run it on its own.",
   "code": """
+    import com.foamdev.ailab.FoamDatasetGenerator;
     import foam.core.ai.dataset.FileCrawler;
+    import foam.core.job.BatchJob;
+    import foam.dao.DAO;
 
     if ( SOURCE_PATHS == void )
       throw new RuntimeException("crawl-core needs SOURCE_PATHS, the folders to crawl, so it can't run on its own. Run crawl-small instead, or another crawl-* script that sets SOURCE_PATHS and then runs crawl-core.");
@@ -16,6 +19,7 @@ p({
     if ( FILE_EXTENSIONS == void ) FILE_EXTENSIONS = new String[] { ".js", ".java", ".md" };
     if ( MAX_FILE_SIZE   == void ) MAX_FILE_SIZE   = 0L; // bytes; 0 = no limit
     if ( MAX_FILES       == void ) MAX_FILES       = 0;  // 0 = no limit
+    if ( DRY_RUN         == void ) DRY_RUN         = true; // true = estimate the cost, call no LLM
 
     FileCrawler crawler = new FileCrawler(x);
     crawler.setSourcePaths(SOURCE_PATHS);
@@ -35,6 +39,20 @@ p({
 
     print(items.size() + " files");
     for ( String ext : counts.keySet() ) print("  " + ext + ": " + counts.get(ext));
+
+    // The generator turns each file into chunks and prompts; a job runs it in the background.
+    // agentName names this run's LLM calls in the log, after the calling script.
+    FoamDatasetGenerator generator = new FoamDatasetGenerator(x);
+    generator.setCrawler(crawler);
+    generator.setDryRun(DRY_RUN);
+    generator.setAgentName("dataset/" + currentScript.getId());
+
+    BatchJob job = new BatchJob(x);
+    job.setDelegate(generator);
+    ((DAO) x.get("jobDAO")).put(job);
+
+    print("Job submitted. Watch it in ML Lab → Jobs. The log line for " + generator.getAgentName() +
+      ( DRY_RUN ? " (dry run)" : "" ) + " shows the tokens, with the run's total on the last one.");
   """
 })
 
