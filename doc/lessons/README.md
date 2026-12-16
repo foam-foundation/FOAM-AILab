@@ -87,7 +87,7 @@ other ways to keep up.
 | 0 | [Setup and the plan](00-setup.md) | Turn on FOAM's AI Model training features; see where the series is going and why | Build flags, deployments, Markdown flows | Available |
 | 1 | [Credentials and the vault](01-credentials-and-vault.md) | Store your Hugging Face token (and API key, if you use one) safely | Credentials, vaults, CSpecs | Available |
 | 2 | [Crawl the sources](02-crawl-the-sources.md) | Find the files the dataset will be built from, starting with foam3 | Scripts, crawlers, handwritten Java classes | Available |
-| 3 | Make it a job, and know the cost | Turn the files into LLM calls, run them as a background job, and find out what they'll cost before spending anything | Jobs, LLM service decorators, Java in a model | Coming soon |
+| 3 | Make it a job, and know the cost | Turn the files into LLM calls, run them as a background job, and find out what they'll cost before spending anything | Jobs, LLM service decorators, Java classes with a client companion | Coming soon |
 | 4 | Generate samples | Turn source code into training samples with an LLM, in a job you can pause and resume | DAOs and journals, put to work | Coming soon |
 | 5 | Review and clean | Review samples, remove duplicates, filter out bad ones | Rules, groups and permissions | Coming soon |
 

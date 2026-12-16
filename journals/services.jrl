@@ -20,7 +20,7 @@ p({
 p({
   "class": "foam.core.boot.CSpec",
   "name": "llmService",
-  "description": "foam3's llmService, with CostTrackingLLMService added to the stack: it logs what each run costs, by agentName, and answers dry runs itself.",
+  "description": "foam3's llmService, with CostTrackingLLMService added to the stack: it logs the running total of tokens for each costLabel, sent as the request's agentName.",
   "serviceScript": """
     return new foam.core.ai.llm.LoggingLLMService.Builder(x)
       .setDelegate(new foam.core.ai.llm.CostTrackingLLMService.Builder(x)

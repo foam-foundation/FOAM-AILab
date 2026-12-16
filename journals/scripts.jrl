@@ -7,7 +7,7 @@ p({
   "id": "crawl-core",
   "description": "Shared crawl code: a default for every setting, then the crawler and its counts, then a job that runs the generator over the files. The crawl-* scripts set their values and run this one. Don't run it on its own.",
   "code": """
-    import com.foamdev.ailab.FoamDatasetGenerator;
+    import com.foamdev.ailab.FOAMDatasetGenerator;
     import foam.core.ai.dataset.FileCrawler;
     import foam.core.job.BatchJob;
     import foam.dao.DAO;
@@ -42,7 +42,7 @@ p({
 
     // The generator turns each file into chunks and prompts; a job runs it in the background.
     // costLabel is the label this run's cost is logged under, after the calling script.
-    FoamDatasetGenerator generator = new FoamDatasetGenerator(x);
+    FOAMDatasetGenerator generator = new FOAMDatasetGenerator(x);
     generator.setCrawler(crawler);
     generator.setDryRun(DRY_RUN);
     generator.setCostLabel("dataset/" + currentScript.getId());
