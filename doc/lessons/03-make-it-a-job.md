@@ -432,40 +432,128 @@ thousands of LLM calls. A **job** is FOAM's way to run such work on the server,
 in the background, while the caller goes on with something else and checks
 on it from time to time.
 
-foam3's jobs live in `foam3/src/foam/core/job`. The key points:
+### The `Job` model
 
-- **A job is an object, `foam.core.job.Job`,** with an `execute` method that does the work, and properties that report on it: `status`, `progress`, `statusMsg` and `output`.
-- **You submit a job by putting it into `jobDAO`.** That's an ordinary `put`, as with any DAO. It returns at once, with the job's id; the work hasn't started yet.
-- **A rule on `jobDAO` hands each new job to the server's thread pool,** which runs `execute`. Many jobs can be submitted at once, and the pool runs them as it has threads free.
-- **The job reports as it goes.** It updates its progress and status message in `jobDAO`, so anyone looking at the job sees how far it is.
+foam3's core implementation of jobs is in the `foam3/src/foam/core/job`
+folder. At its heart is the `Job` model, in
+`foam3/src/foam/core/job/Job.js`. Simplified, it looks like this:
+
+```js
+foam.CLASS({
+  package: 'foam.core.job',
+  name: 'Job',
+  abstract: true,
+  implements: [ 'foam.lang.ContextAgent' ], // execute(x): the work itself
+
+  properties: [
+    { class: 'String', name: 'id' },
+    { class: 'Enum',   of: 'foam.core.job.JobStatus', name: 'status' }, // SCHEDULED, RUNNING, COMPLETED, FAILED, ...
+    { class: 'Int',    name: 'progress' },  // 0 to 100, or -1 while unknown
+    { class: 'String', name: 'statusMsg' }, // what it's doing now
+    { class: 'String', name: 'output' }     // what it wants to tell you when it's done
+  ]
+
+  // methods: reportProgress(x, statusMsg, progress) updates progress and
+  // statusMsg, and saves them; out(msg) adds a line to output.
+});
+```
+
+`Job` is abstract: it holds the status, and leaves the work to a subclass,
+which implements `execute(x)`.
+
+### `jobDAO`, where jobs live
+
+While the app runs, jobs live in a DAO, `jobDAO`. foam3 defines it with a
+CSpec in `foam3/src/foam/core/job/services.jrl`; this is foam3's default, and
+an app could override it like any CSpec, as you'll do with another service in
+section 6. Shortened:
+
+```js
+p({
+  "class": "foam.core.boot.CSpec",
+  "name": "jobDAO",
+  "serve": true,
+  "serviceScript": """
+    return new foam.dao.EasyDAO.Builder(x)
+      .setRuler(true)
+      .setGuid(true)
+      .setJournalType(foam.dao.JournalType.NO_JOURNAL)
+      .setOf(foam.core.job.Job.getOwnClassInfo())
+      .build();
+  """,
+  ...
+})
+```
+
+How it works:
+
+- **You submit a job by putting it into `jobDAO`.** That's an ordinary `put`, as with any DAO. `setGuid(true)` gives the job an id, and the `put` returns at once; the work hasn't started yet.
+- **foam3 starts each new job for you.** A **rule** on `jobDAO`, FOAM's way to run code when a DAO changes, here when a new job is added, hands the job to the server's thread pool, which runs `execute`. That's what `setRuler(true)` turns on. Many jobs can be submitted at once, and the pool runs them as it has threads free. Rules get a lesson of their own in lesson 5, where we write one.
+- **The job reports as it goes, through `jobDAO`,** so anyone looking at the job sees how far it is. `reportProgress` updates the stored job the FOAM way, explained in the note below.
 - **Its status tells you where it is:** `SCHEDULED` when submitted, `RUNNING`, then `COMPLETED`, or `FAILED` with the error.
+- **`"serve": true`** makes the server offer `jobDAO` to the browser, as in lesson 1, so a screen in the app can show the jobs.
 
 > [!IMPORTANT]
-> **`jobDAO` lives in memory only.** A job is a request being worked on, not
-> a record: it doesn't survive a restart, and finished jobs are removed after
-> a day. Anything worth keeping, such as the samples in lesson 4, the job
+> **To change a stored object: find, copy, change, put.** A DAO keeps its
+> own copy of each object it stores, and FOAM never changes a stored object
+> in place. In Java, the object `find` returns is even frozen: calling a
+> setter on it fails. So to update one:
+>
+> 1. **Find** the current version by its id. That way you pick up any change someone else made in the meantime.
+> 2. **Copy** it with `fclone()`.
+> 3. **Change** the copy.
+> 4. **Put** the copy back into the DAO.
+>
+> `reportProgress` works this way: it finds the job in `jobDAO`, takes its
+> current status from there, for example a request from the browser to
+> suspend it, sets the progress and status message, and puts the job back.
+> It's an easy step to forget, and the error it causes is often far from the
+> line that caused it. See also [Changing a stored object](tips.md#changing-a-stored-object)
+> on the Tips page.
+
+> [!IMPORTANT]
+> **`jobDAO` lives in memory only:** that's `NO_JOURNAL` in its CSpec. A job
+> is a request being worked on, not a record: it doesn't survive a restart,
+> and finished jobs are removed after a day. Anything worth keeping, such as the samples in lesson 4, the job
 > writes to a DAO that does persist.
 
-### `BatchJob`: one item at a time
+### `BatchJob`: large work in batches
 
-Many jobs have the same shape: get a list of items, then do the same thing to
-each. foam3 has a job for exactly that, `BatchJob`, in
-`foam3/src/foam/core/job/BatchJob.js`. It doesn't know what the items are. It
-drives a **delegate** that implements the `Batchable` interface, in
+A plain job is all or nothing. If a job that makes thousands of LLM calls
+fails at call 2,000, or the server stops, the work done so far is lost, and
+the next run starts again from the first call, paying again for every call
+it already made.
+
+So large work is better split into **batches**: small units, each done on its
+own. When something fails, only that batch has to be repeated, not the whole
+run. And because the job knows which batches are done, it can be suspended
+gracefully, between two batches, and continue later from where it stopped.
+
+foam3 has a job for exactly that, `BatchJob`, in
+`foam3/src/foam/core/job/BatchJob.js`. It doesn't know what the batches are.
+It drives a **delegate** that implements the `Batchable` interface, in
 `foam3/src/foam/core/job/Batchable.js`:
 
-- **`collectBatches()`:** return the list of items.
-- **`processBatch(item)`:** do the work for one item.
-- **`completeBatches(job)`:** called once, after the last item, for work on the whole run, such as a summary in the job's output.
+- **`collectBatches()`:** return the list of batches, each given by an id, its `item`.
+- **`processBatch(item)`:** do the work for one batch.
+- **`completeBatches(job)`:** called once, after the last batch, for work on the whole run, such as a summary in the job's output.
 
-`BatchJob` calls `collectBatches` once, then `processBatch` for each item,
+What a batch is depends on the delegate. For our generator, a batch is one
+file, and its `item` is the file's path.
+
+`BatchJob` calls `collectBatches` once, then `processBatch` for each batch,
 and reports its progress after each one: the job's status message names the
-item, such as `foam3/doc/fbe/u3.md (11 / 11)`. At the end it calls
-`completeBatches`.
+batch, such as `foam3/doc/fbe/u3.md (11 / 11)`. An error in one batch is
+written to the job's output, and the job goes on with the next. At the end it
+calls `completeBatches`.
 
-`AbstractDatasetGenerator` is a `Batchable`. Its `collectBatches` asks the
-crawler for the files; its `processBatch` chunks one file and makes one LLM
-call per chunk; its `completeBatches` writes what the run cost. So the job is
+`AbstractDatasetGenerator` is a `Batchable`:
+
+- **`collectBatches`** asks the crawler for the files.
+- **`processBatch`** cuts one file into chunks, and makes one LLM call per chunk.
+- **`completeBatches`** writes the cost of the run to the job's output.
+
+So the job is
 a `BatchJob` with the generator as its delegate, and the crawler inside the
 generator:
 
@@ -475,10 +563,12 @@ BatchJob
        └─ crawler: FileCrawler
 ```
 
-`BatchJob` can do more: with a **run key**, it remembers which items are done,
-so a run that stopped can continue where it left off, and a running job can
-be **suspended**. You'll need both in lesson 4, when the calls are real and a
-run takes hours.
+The checkpoints and suspending that make
+batches worth it come with a **run key**: with one, `BatchJob` records each
+file it finishes, so a run that stopped continues where it left off, and a
+running job can be **suspended** between two files. A dry run doesn't need
+them, since it takes seconds and costs nothing. You'll use both in lesson 4,
+when the calls are real and a run takes hours.
 
 ### The job reaches the browser
 
@@ -492,55 +582,60 @@ from the JSON, and the job would arrive without its delegate. As in
 travels has a server side and a client side.
 
 > 🐒 **Curious?** foam3's
-> [Jobs guide](https://github.com/foam-foundation/foam3/blob/development/doc/guides/Jobs.md)
-> covers jobs in more detail: groups that run one at a time, permissions to
-> submit a job, polling from the browser, and checkpoints.
+> [README for jobs](https://github.com/foam-foundation/foam3/blob/development/src/foam/core/job/README.md),
+> in `foam3/src/foam/core/job/README.md`, covers `Job` and `jobDAO` in more
+> detail: how to write a job, how a browser submits one and polls it, the
+> permissions involved, and how long finished jobs are kept.
 
 ## 4. `crawl-core` submits a job
 
 Now the scripts. As lesson 2 promised, only `crawl-core` changes; `crawl-small`
 and `crawl-foam3` stay exactly as they are. That's the reason they were split.
 
-Open `journals/scripts.jrl` in your clone, and change `crawl-core` in three
-places.
-
-1. **The imports**, at the top of its `code`:
-
-   ```java
-   import com.foamdev.ailab.FOAMDatasetGenerator;
-   import foam.core.ai.dataset.FileCrawler;
-   import foam.core.job.BatchJob;
-   import foam.dao.DAO;
-   ```
-
-2. **A new setting**, after the other defaults:
-
-   ```java
-   if ( DRY_RUN         == void ) DRY_RUN         = true; // true = estimate the cost, call no LLM
-   ```
-
-3. **The job**, after the two `print` lines at the end:
-
-   ```java
-   // The generator turns each file into chunks and prompts; a job runs it in the background.
-   // costLabel is the label this run's cost is logged under, after the calling script.
-   FOAMDatasetGenerator generator = new FOAMDatasetGenerator(x);
-   generator.setCrawler(crawler);
-   generator.setDryRun(DRY_RUN);
-   generator.setCostLabel("dataset/" + currentScript.getId());
-
-   BatchJob job = new BatchJob(x);
-   job.setDelegate(generator);
-   ((DAO) x.get("jobDAO")).put(job);
-
-   print("Job submitted. Watch it in ML Lab → Jobs: when it completes, its Output has the cost of " +
-     generator.getCostLabel() + ( DRY_RUN ? ", estimated." : "." ));
-   ```
-
-Also update the description of `crawl-core`, so it says what it does now:
+Open `journals/scripts.jrl` in your clone, and replace the whole `crawl-core`
+entry with this one:
 
 ```js
-"description": "Shared crawl code: a default for every setting, then the crawler and its counts, then a job that runs the generator over the files. The crawl-* scripts set their values and run this one. Don't run it on its own.",
+p({
+  "class": "foam.core.script.Script",
+  "id": "crawl-core",
+  "description": "Shared crawl code: a default for every setting, then the crawler, and a job that runs the generator over the files it finds. The crawl-* scripts set their values and run this one. Don't run it on its own.",
+  "code": """
+    import com.foamdev.ailab.FOAMDatasetGenerator;
+    import foam.core.ai.dataset.FileCrawler;
+    import foam.core.job.BatchJob;
+    import foam.dao.DAO;
+
+    if ( SOURCE_PATHS == void )
+      throw new RuntimeException("crawl-core needs SOURCE_PATHS, the folders to crawl, so it cannot run on its own. Run crawl-small instead, or another crawl-* script that sets SOURCE_PATHS and then runs crawl-core.");
+
+    // A default for every setting the calling script left out.
+    if ( FILE_EXTENSIONS == void ) FILE_EXTENSIONS = new String[] { ".js", ".java", ".md" };
+    if ( MAX_FILE_SIZE   == void ) MAX_FILE_SIZE   = 0L; // bytes; 0 = no limit
+    if ( MAX_FILES       == void ) MAX_FILES       = 0;  // 0 = no limit
+    if ( DRY_RUN         == void ) DRY_RUN         = true; // true = estimate the cost, call no LLM
+
+    FileCrawler crawler = new FileCrawler(x);
+    crawler.setSourcePaths(SOURCE_PATHS);
+    crawler.setFileExtensions(FILE_EXTENSIONS);
+    crawler.setMaxFileSize(MAX_FILE_SIZE);
+    crawler.setMaxFiles(MAX_FILES);
+
+    // The generator turns each file into chunks and prompts; a job runs it in the background.
+    // costLabel is the label the cost of this run is reported under, after the calling script.
+    FOAMDatasetGenerator generator = new FOAMDatasetGenerator(x);
+    generator.setCrawler(crawler);
+    generator.setDryRun(DRY_RUN);
+    generator.setCostLabel("dataset/" + currentScript.getId());
+
+    BatchJob job = new BatchJob(x);
+    job.setDelegate(generator);
+    ((DAO) x.get("jobDAO")).put(job);
+
+    print("Job submitted. Watch it in ML Lab → Jobs: when it completes, its Output has the cost of " +
+      generator.getCostLabel() + ( DRY_RUN ? ", estimated." : "." ));
+  """
+})
 ```
 
 What the new code does:
@@ -556,11 +651,9 @@ Rebuild with `-j`, so the new `crawl-core` replaces the old one:
 ./build.sh -Jdemo,vault -jc
 ```
 
-Then run `crawl-small`. The output ends with:
+Then run `crawl-small`. Its output is one line:
 
 ```
-11 files
-  .md: 11
 Job submitted. Watch it in ML Lab → Jobs: when it completes, its Output has the cost of dataset/crawl-small, estimated.
 ```
 
@@ -571,54 +664,15 @@ and open the newest job, a `BatchJob`:
 
 - **Status:** `Completed`.
 - **Status Msg:** the last file it worked on, `(11 / 11)`.
-- **Output:** the cost of the run. Section 6 reads it.
+- **Output:** the cost of the run. Section 5 reads it.
 
 Scroll up, and you'll find the generator's settings inside the job, among
 them **Dry Run** and **Cost Label**: the job travelled to the browser with its
 delegate.
 
-## 5. Knowing the cost: the LLM stack
+## 5. Read the estimate
 
-### `llmService` is built from decorators
-
-The generator doesn't call a provider such as Claude directly. It calls the
-`llmService` from its context, and that service is a stack. foam3 defines it
-in `foam3/src/foam/core/ai/services.jrl`:
-
-```js
-p({
-  "class":"foam.core.boot.CSpec",
-  "name":"llmService",
-  "lazy":true,
-  "serve":true,
-  "authenticate":true,
-  ...
-  "serviceScript":"""
-    return new foam.core.ai.llm.LoggingLLMService.Builder(x)
-      .setDelegate(new foam.core.ai.llm.PMLLMService.Builder(x)
-        .setDelegate(new foam.core.ai.llm.provider.ClaudeLLMService.Builder(x).build())
-        .build())
-      .build();
-  """
-})
-```
-
-It's the same pattern as a DAO with decorators. Each layer is an `LLMService`
-that does one thing and passes the call on to its **delegate**:
-
-```
-llmService = LoggingLLMService → PMLLMService → ClaudeLLMService
-```
-
-- **`LoggingLLMService`** logs each call.
-- **`PMLLMService`** measures how long each call takes.
-- **`ClaudeLLMService`** is the provider: it sends the call to Claude.
-
-The caller sees only `llmService`, and doesn't know how many layers there are.
-A layer can be added, removed or swapped by changing the CSpec, without
-touching the code that calls it.
-
-### A dry run
+### How a dry run is answered
 
 When a call is marked as a dry run, the provider doesn't send it. It builds
 the request as for a real call, and answers with an **estimate** instead:
@@ -626,63 +680,11 @@ the request as for a real call, and answers with an **estimate** instead:
 - **Input tokens:** a quarter of the request's characters. A common rule of thumb: a token is about four characters of English or code.
 - **Output tokens:** `maxTokens`, the most the reply could be, 2,048 by default. A real reply is usually much shorter, so this is a ceiling.
 
-foam3's providers all do this, so a dry run can't cost money, whatever else is in the stack.
-The generator adds up the tokens of every reply in its run, real or
-estimated, and its `completeBatches` writes the total to the job's output.
+foam3's providers all do this, so a dry run can't cost money. The generator
+adds up the tokens of every reply in its run, and its `completeBatches`
+writes the total to the job's output. That total is for one job, one run.
 
-### Add the cost tracker
-
-The generator reports on its own run. foam3 also has a layer that keeps
-totals for every call to `llmService`, from any part of the app:
-`CostTrackingLLMService`. It totals the tokens by label, and logs the running
-total with each call. That's useful when you want to see a run's numbers
-grow while it works, or to see what the rest of the app spends.
-
-Add it to the app's stack. Open `journals/services.jrl` in your clone and add:
-
-```js
-p({
-  "class": "foam.core.boot.CSpec",
-  "name": "llmService",
-  "description": "foam3's llmService, with CostTrackingLLMService added to the stack: it logs the running total of tokens for each costLabel, sent as the request's agentName.",
-  "serviceScript": """
-    return new foam.core.ai.llm.LoggingLLMService.Builder(x)
-      .setDelegate(new foam.core.ai.llm.CostTrackingLLMService.Builder(x)
-        .setDelegate(new foam.core.ai.llm.PMLLMService.Builder(x)
-          .setDelegate(new foam.core.ai.llm.provider.ClaudeLLMService.Builder(x).build())
-          .build())
-        .build())
-      .build();
-  """
-})
-```
-
-This overrides foam3's CSpec: same `name`, so the build merges the two entries,
-as with any journal entry (lesson 2). Only `serviceScript` is given, so it
-replaces foam3's; `lazy`, `serve`, `authenticate` and the client part still
-come from foam3. Now the stack is:
-
-```
-llmService = LoggingLLMService → CostTrackingLLMService → PMLLMService → ClaudeLLMService
-```
-
-The tracker totals four kinds of tokens apart, because providers charge them
-at different rates: new input, input read from the provider's prompt cache,
-input written to it, and output. Section 6 shows what the cache is about.
-
-Rebuild with `-j`, and run `crawl-small` again. While the job runs, or after,
-the log has the tracker's running total:
-
-```bash
-grep 'CostTrackingLLMService,dataset/crawl-small' /opt/aILab/logs/logs | tail -1
-```
-
-The last line holds the total so far for that label, for example
-`calls,156,...`. The log keeps the totals since the server started, so a
-second run of the same script adds to them; the job's output always has one
-run's numbers.
-
-## 6. Read the estimate
+### The estimate for all of foam3
 
 Run `crawl-foam3`, wait until its job completes in **ML Lab → Jobs**, and
 open it. **Output** has one line:
@@ -693,7 +695,7 @@ Cost of dataset/crawl-foam3 (dry run, estimate): 6,796 calls, 5,542,899 input to
 
 Your numbers will differ a little, with the foam3 version.
 
-- **6,796 calls** for 4,073 files. Each `.js` file holds one chunk per model, and long Markdown guides give several chunks, so there are more calls than files.
+- **6,796 calls** for 4,073 files: one call per chunk, and many files give more than one chunk.
 - **5.5 million input tokens:** about 800 per call, prompt and chunk together.
 - **0 cache read and write:** a dry run can't know what the provider will cache.
 - **At most 13.9 million output tokens:** 6,796 × 2,048, the ceiling.
@@ -735,6 +737,127 @@ expires after a while. foam3's providers don't mark anything yet, and this
 prompt is short, so expect the cache numbers to stay at 0 for now. They are
 counted apart so that, when caching does apply, the job's output shows it,
 and the cost can be worked out at the cheaper rate.
+
+## 6. Beyond one job: the cost tracker
+
+### Decorators, a pattern FOAM uses everywhere
+
+A **decorator** is an object that wraps another object of the same kind. It
+implements the same interface, holds the other object as its **delegate**,
+adds one thing of its own, and passes each call on:
+
+```
+caller → decorator A → decorator B → the real object
+```
+
+The caller only sees the interface, so it can't tell how many layers there
+are. Each layer does one job, so layers can be stacked in any order, and
+added, removed or swapped without touching the code that calls them.
+
+FOAM uses this pattern everywhere, and you've already met it. Every DAO built
+with `EasyDAO` is a chain of DAO decorators around the DAO that holds the
+data, and `EasyDAO` assembles the chain from its settings. In `jobDAO`'s CSpec
+in section 3, `setGuid(true)` adds a decorator that gives each new job an id,
+and `setRuler(true)` adds one that runs the rules on each `put`. foam3's
+[design patterns guide](https://github.com/foam-foundation/foam3/blob/development/doc/guides/DesignPatterns.md#decorator)
+lists many more: for caching, validation, logging, and making a DAO read-only.
+
+### `llmService` is built from decorators
+
+The LLM service is built the same way. The generator doesn't call a provider
+such as Claude directly. It calls the
+`llmService` from its context, and that service is a stack. foam3 defines it
+in `foam3/src/foam/core/ai/services.jrl`:
+
+```js
+p({
+  "class":"foam.core.boot.CSpec",
+  "name":"llmService",
+  "lazy":true,
+  "serve":true,
+  "authenticate":true,
+  ...
+  "serviceScript":"""
+    return new foam.core.ai.llm.LoggingLLMService.Builder(x)
+      .setDelegate(new foam.core.ai.llm.PMLLMService.Builder(x)
+        .setDelegate(new foam.core.ai.llm.provider.ClaudeLLMService.Builder(x).build())
+        .build())
+      .build();
+  """
+})
+```
+
+Each layer is an `LLMService` that does one thing and passes the call on to
+its delegate:
+
+```
+llmService = LoggingLLMService → PMLLMService → ClaudeLLMService
+```
+
+- **`LoggingLLMService`** logs each call.
+- **`PMLLMService`** measures how long each call takes.
+- **`ClaudeLLMService`** is the provider: it sends the call to Claude.
+
+The generator sees only `llmService`. To add a layer, or to swap Claude for
+another provider, you change the CSpec, not the generator.
+
+### Add the cost tracker
+
+What the dry run gives us is per job: one line in the job's output, for one
+run. That answers our question before spending anything. But once the calls
+are real, you'll want more: the **real** cost, as the provider reports it,
+kept by service, for the generator and anything else in the app that calls
+the LLM, and visible while a long run is still working, not only when it ends.
+
+That's what foam3's `CostTrackingLLMService` is for. It's one more decorator
+for the stack: it totals the tokens of every call to `llmService` by label,
+real calls and dry runs apart, and logs the running total with each call. We
+add it now, so it's in place, and already counting, when lesson 4 makes the
+calls for real.
+
+Add it to the app's stack. Open `journals/services.jrl` in your clone and add:
+
+```js
+p({
+  "class": "foam.core.boot.CSpec",
+  "name": "llmService",
+  "description": "foam3's llmService, with CostTrackingLLMService added to the stack: it logs the running total of tokens for each costLabel, sent as the request's agentName.",
+  "serviceScript": """
+    return new foam.core.ai.llm.LoggingLLMService.Builder(x)
+      .setDelegate(new foam.core.ai.llm.CostTrackingLLMService.Builder(x)
+        .setDelegate(new foam.core.ai.llm.PMLLMService.Builder(x)
+          .setDelegate(new foam.core.ai.llm.provider.ClaudeLLMService.Builder(x).build())
+          .build())
+        .build())
+      .build();
+  """
+})
+```
+
+This overrides foam3's CSpec: same `name`, so the build merges the two entries,
+as with any journal entry (lesson 2). Only `serviceScript` is given, so it
+replaces foam3's; `lazy`, `serve`, `authenticate` and the client part still
+come from foam3. Now the stack is:
+
+```
+llmService = LoggingLLMService → CostTrackingLLMService → PMLLMService → ClaudeLLMService
+```
+
+The tracker totals four kinds of tokens apart, because providers charge them
+at different rates: new input, input read from the provider's prompt cache,
+input written to it, and output. Section 5 explained what the cache is about.
+
+Rebuild with `-j`, and run `crawl-small` again. While the job runs, or after,
+the log has the tracker's running total:
+
+```bash
+grep 'CostTrackingLLMService,dataset/crawl-small' /opt/aILab/logs/logs | tail -1
+```
+
+The last line holds the total so far for that label, for example
+`calls,156,...`. The log keeps the totals since the server started, so a
+second run of the same script adds to them; the job's output always has one
+run's numbers.
 
 ## 7. Widen the crawl: FOAM-Recipes
 
@@ -796,7 +919,7 @@ exactly this. Lesson 4 puts them to work.
 ## 9. Checkpoint
 
 - [ ] `src/com/foamdev/ailab/FOAMDatasetGenerator.java` and its companion `FOAMDatasetGenerator.js` exist, and both are listed in `src/com/foamdev/ailab/pom.js`.
-- [ ] `crawl-small` prints `11 files` and `Job submitted…`.
+- [ ] `crawl-small` prints `Job submitted…`, and its job's **Status Msg** ends with `(11 / 11)`.
 - [ ] **ML Lab → Jobs** shows its job as `Completed`, with `Cost of dataset/crawl-small (dry run, estimate): 156 calls, …` in **Output**.
 - [ ] The log has `CostTrackingLLMService,dataset/crawl-small (dry run)` lines.
 - [ ] `crawl-foam3`'s job reports about 6,800 calls.
