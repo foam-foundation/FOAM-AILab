@@ -51,8 +51,8 @@ p({
     job.setDelegate(generator);
     ((DAO) x.get("jobDAO")).put(job);
 
-    print("Job submitted. Watch it in ML Lab → Jobs. The log line for " + generator.getCostLabel() +
-      ( DRY_RUN ? " (dry run)" : "" ) + " shows the tokens, with the run's total on the last one.");
+    print("Job submitted. Watch it in ML Lab → Jobs: when it completes, its Output has the cost of " +
+      generator.getCostLabel() + ( DRY_RUN ? ", estimated." : "." ));
   """
 })
 
