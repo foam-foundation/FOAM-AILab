@@ -78,3 +78,14 @@ p({
     runScript("crawl-core");
   """
 })
+
+p({
+  "class": "foam.core.script.Script",
+  "id": "crawl-recipes",
+  "description": "The FOAM-Recipes app (../FOAM-Recipes/src), cloned next to this one.",
+  "code": """
+    String[] SOURCE_PATHS = new String[] { "../FOAM-Recipes/src" };
+
+    runScript("crawl-core");
+  """
+})
