@@ -575,7 +575,7 @@ p({
     import foam.core.ai.dataset.FileCrawler;
 
     if ( SOURCE_PATHS == void )
-      throw new RuntimeException("crawl-core needs SOURCE_PATHS, the folders to crawl, so it can't run on its own. Run crawl-small instead, or another crawl-* script that sets SOURCE_PATHS and then runs crawl-core.");
+      throw new RuntimeException("crawl-core needs SOURCE_PATHS, the folders to crawl, so it cannot run on its own. Run crawl-small instead, or another crawl-* script that sets SOURCE_PATHS and then runs crawl-core.");
 
     // A default for every setting the calling script left out.
     if ( FILE_EXTENSIONS == void ) FILE_EXTENSIONS = new String[] { ".js", ".java", ".md" };
@@ -717,7 +717,7 @@ Now run `crawl-core` on its own. It stops with an error, and the first line
 of the output explains why:
 
 ```
-java.lang.RuntimeException: crawl-core needs SOURCE_PATHS, the folders to crawl, so it can't run on its own. ...
+java.lang.RuntimeException: crawl-core needs SOURCE_PATHS, the folders to crawl, so it cannot run on its own. ...
 ```
 
 The lines below it are the stack trace, where the error happened; the first

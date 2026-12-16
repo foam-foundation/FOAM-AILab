@@ -5,7 +5,7 @@
 p({
   "class": "foam.core.script.Script",
   "id": "crawl-core",
-  "description": "Shared crawl code: a default for every setting, then the crawler and its counts, then a job that runs the generator over the files. The crawl-* scripts set their values and run this one. Don't run it on its own.",
+  "description": "Shared crawl code: a default for every setting, then the crawler, and a job that runs the generator over the files it finds. The crawl-* scripts set their values and run this one. Don't run it on its own.",
   "code": """
     import com.foamdev.ailab.FOAMDatasetGenerator;
     import foam.core.ai.dataset.FileCrawler;
@@ -13,7 +13,7 @@ p({
     import foam.dao.DAO;
 
     if ( SOURCE_PATHS == void )
-      throw new RuntimeException("crawl-core needs SOURCE_PATHS, the folders to crawl, so it can't run on its own. Run crawl-small instead, or another crawl-* script that sets SOURCE_PATHS and then runs crawl-core.");
+      throw new RuntimeException("crawl-core needs SOURCE_PATHS, the folders to crawl, so it cannot run on its own. Run crawl-small instead, or another crawl-* script that sets SOURCE_PATHS and then runs crawl-core.");
 
     // A default for every setting the calling script left out.
     if ( FILE_EXTENSIONS == void ) FILE_EXTENSIONS = new String[] { ".js", ".java", ".md" };
@@ -27,21 +27,8 @@ p({
     crawler.setMaxFileSize(MAX_FILE_SIZE);
     crawler.setMaxFiles(MAX_FILES);
 
-    List items = crawler.collect(x);
-
-    // Count the files per extension.
-    Map counts = new TreeMap();
-    for ( String item : items ) {
-      String ext   = item.substring(item.lastIndexOf('.'));
-      Integer seen = counts.get(ext);
-      counts.put(ext, seen == null ? 1 : seen + 1);
-    }
-
-    print(items.size() + " files");
-    for ( String ext : counts.keySet() ) print("  " + ext + ": " + counts.get(ext));
-
     // The generator turns each file into chunks and prompts; a job runs it in the background.
-    // costLabel is the label this run's cost is logged under, after the calling script.
+    // costLabel is the label the cost of this run is reported under, after the calling script.
     FOAMDatasetGenerator generator = new FOAMDatasetGenerator(x);
     generator.setCrawler(crawler);
     generator.setDryRun(DRY_RUN);

@@ -129,6 +129,25 @@ step through JavaScript in the browser.
 foam3's [Debugging guide](https://github.com/foam-foundation/foam3/blob/development/doc/guides/Debugging.md#java-debugging)
 has the exact setup for VS Code and IntelliJ IDEA.
 
+## DAOs
+
+### Changing a stored object
+
+A DAO keeps its own copy of each object it stores, and FOAM never changes a
+stored object in place. To update one, find it, copy it, change the copy, and
+put it back (lesson 3):
+
+```java
+Job job = (Job) jobDAO.find(id);   // the current version, with others' changes
+job = (Job) job.fclone();          // what find returns is frozen: copy it first
+job.setStatusMsg("halfway");
+jobDAO.put(job);
+```
+
+- **Find first, by id,** rather than putting back an object you kept from earlier: someone may have changed the stored one since, and your `put` would undo their change.
+- **In Java, skipping `fclone()` fails:** the setter throws, because the object is frozen.
+- **In JavaScript, it doesn't fail, which is worse:** a browser DAO can hand back the very object it stores, so a setter changes it with no `put` and no update event. Copy it with `clone()` first.
+
 ## Markdown flows
 
 A Markdown flow is a `.md` file that starts with a `<flow .../>` tag. The build
