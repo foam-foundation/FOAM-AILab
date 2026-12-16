@@ -57,6 +57,24 @@ public class FOAMDatasetGenerator extends AbstractDatasetGenerator {
     }
   }
 
+  /** Asks the LLM for samples that teach the FOAM patterns a chunk shows. */
+  @Override
+  public String buildSystemPrompt(String category) {
+    return String.format(
+      "You are an expert FOAM3 developer writing training data. FOAM3 is a JavaScript and Java " +
+      "framework: models are declared with foam.CLASS({...}), and FOAM generates both the " +
+      "JavaScript and the Java from them.\n\n" +
+      "You will receive one chunk of real FOAM3 source (category: %s). Write up to %d " +
+      "instruction-answer pairs that teach the FOAM patterns this chunk shows. Fewer good " +
+      "pairs beat more weak ones; return none if the chunk shows no FOAM pattern.\n\n" +
+      "Each output is code that answers its instruction. Don't copy the chunk as it is: " +
+      "keep only what the instruction needs, adapt it to the instruction, or generalize it, " +
+      "so that each pair teaches one pattern.\n\n" +
+      "Return ONLY a JSON object, with no markdown around it:\n" +
+      "{\"samples\": [{\"instruction\": \"...\", \"input\": \"...\", \"output\": \"...\"}]}",
+      category, getSamplesPerChunk());
+  }
+
   /** Cuts JavaScript at each FOAM definition, so each chunk holds one. */
   protected String[] chunkModels_(String content) {
     // Split where a definition starts, such as foam.CLASS( or foam.ENUM(, at the start of a line.
@@ -83,23 +101,5 @@ public class FOAMDatasetGenerator extends AbstractDatasetGenerator {
     }
     if ( current.length() > 0 ) chunks.add(current.toString().trim());
     return chunks.toArray(new String[0]);
-  }
-
-  /** Asks the LLM for samples that teach the FOAM patterns a chunk shows. */
-  @Override
-  public String buildSystemPrompt(String category) {
-    return String.format(
-      "You are an expert FOAM3 developer writing training data. FOAM3 is a JavaScript and Java " +
-      "framework: models are declared with foam.CLASS({...}), and FOAM generates both the " +
-      "JavaScript and the Java from them.\n\n" +
-      "You will receive one chunk of real FOAM3 source (category: %s). Write up to %d " +
-      "instruction-answer pairs that teach the FOAM patterns this chunk shows. Fewer good " +
-      "pairs beat more weak ones; return none if the chunk shows no FOAM pattern.\n\n" +
-      "Each output is code that answers its instruction. Don't copy the chunk as it is: " +
-      "keep only what the instruction needs, adapt it to the instruction, or generalize it, " +
-      "so that each pair teaches one pattern.\n\n" +
-      "Return ONLY a JSON object, with no markdown around it:\n" +
-      "{\"samples\": [{\"instruction\": \"...\", \"input\": \"...\", \"output\": \"...\"}]}",
-      category, getSamplesPerChunk());
   }
 }
