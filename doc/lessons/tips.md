@@ -58,6 +58,24 @@ To turn a feature on for good, set it in the root `pom.js` with `setFlags`
 instead (lesson 0). Write flag lists without spaces, or the build fails with
 `foam: malformed flags`.
 
+### A handwritten Java class with a client companion
+
+A handwritten `.java` class that also has a client companion, such as
+`FOAMDatasetGenerator` (lesson 3), is listed twice in its `pom.js`:
+
+```js
+files: [
+  { name: 'FOAMDatasetGenerator', flags: 'js' }
+],
+javaFiles: [
+  { name: 'FOAMDatasetGenerator' }
+]
+```
+
+Give the companion `flags: 'js'` only. With `js|java`, the build also
+generates a `FOAMDatasetGenerator.java` from the companion, which clashes
+with your handwritten one, and the build fails.
+
 ## Tests and debugging
 
 ### Run and debug client tests in the browser

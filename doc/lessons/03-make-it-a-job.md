@@ -247,15 +247,16 @@ default. We'll refine the others as we go.
 Now let's start our own dataset generator, `FOAMDatasetGenerator`. It's the
 first class we write for the app.
 
-Lesson 2 showed two ways to write a class's Java in FOAM: [embedded in the
-model](02-crawl-the-sources.md#embedded-in-the-model), or [in a handwritten
-`.java` file](02-crawl-the-sources.md#in-a-handwritten-java-file). Our
-generator is the second kind. It has no properties of its own: every
-setting, such as `maxChunkSize` and `samplesPerChunk`, comes from
-`AbstractDatasetGenerator`. All it adds is server logic, so we write it as a
-plain Java class, as lesson 2 suggested for that case, and as foam3 did with
-`FileCrawler`. Your IDE then treats it as any Java file, with completion and
-compile errors as you type.
+Similar to `FileCrawler` in lesson 2, our generator is a handwritten Java
+class that extends a modelled base: `FileCrawler` extends
+`AbstractFileCrawler`, and `FOAMDatasetGenerator` extends
+`AbstractDatasetGenerator`. The base holds every setting, such as
+`maxChunkSize` and `samplesPerChunk`, and our class adds only server logic.
+For that case, lesson 2 recommended a plain Java class [in a handwritten
+`.java` file](02-crawl-the-sources.md#in-a-handwritten-java-file), rather
+than Java [embedded in the model](02-crawl-the-sources.md#embedded-in-the-model).
+Your IDE then treats it as any Java file, with completion and compile errors
+as you type.
 
 Create the file `src/com/foamdev/ailab/FOAMDatasetGenerator.java` in your
 clone, next to `AILab.js`, with this content:
@@ -361,28 +362,31 @@ public class FOAMDatasetGenerator extends AbstractDatasetGenerator {
 }
 ```
 
-The methods are the three that `AbstractDatasetGenerator` leaves to the app,
-`categoryOf`, `chunk` and `buildSystemPrompt`, plus two helpers,
-`chunkModels_` and `chunkBySize_`. `chunk` asks `categoryOf` first: a `js`
-file is cut per definition, with `chunkModels_`, and every other category by
-size, with `chunkBySize_`. A JavaScript file with no definitions in it falls
-back to `chunkBySize_` too.
+The class implements the three methods that `AbstractDatasetGenerator`
+calls and leaves to the app, plus a few helpers.
 
-The lines at the top are the ones lesson 2 listed in [What a handwritten
-class needs to cross the network](02-crawl-the-sources.md#what-a-handwritten-class-needs-to-cross-the-network):
+As you may recall from lesson 2, a handwritten class that travels between the
+server and the browser needs a few extra lines, which you'll find at the top
+of the class. Lesson 2 listed them in [What a handwritten class needs to cross
+the network](02-crawl-the-sources.md#what-a-handwritten-class-needs-to-cross-the-network):
 
 - **Two constructors:** the no-argument one, so FOAM can create the generator from JSON, and the one that takes the context.
 - **Two `ClassInfo` methods,** so the generator's JSON names `FOAMDatasetGenerator`, and FOAM can create one from it.
 
-The prompt is a first version. It's enough to count what a run costs, and
-lesson 4 improves it, once you can see the samples it produces.
+A word on the prompt in `buildSystemPrompt`. The prompt matters more than
+anything else for getting good samples, and it gets our full attention in
+the next lesson. This lesson is about wiring the pieces together: the
+generator, the job and the cost estimate. So we start with a deliberately
+simple prompt, good enough to count what a run would cost, and improve it in
+lesson 4, once we can see the samples it produces.
 
 ### Its client companion
 
-The generator will travel to the browser: you'll see it inside a job, in
-section 4. A handwritten `.java` file gives the browser nothing, so the class
-needs a **client companion**, a model with the same name and no code. Create
-`src/com/foamdev/ailab/FOAMDatasetGenerator.js`:
+Even though the generator is server logic, we'll need to reference it from
+the browser too. A handwritten `.java` file gives the browser nothing, so,
+just as with `FileCrawler`, the class needs a **client companion**: a model
+with the same name and no code.
+Create `src/com/foamdev/ailab/FOAMDatasetGenerator.js`:
 
 ```js
 /**
@@ -405,11 +409,6 @@ foam.CLASS({
 });
 ```
 
-It only registers the class name for the browser, which then knows it's an
-`AbstractDatasetGenerator`, with all its properties. foam3's `FileCrawler`
-has the same pair: `FileCrawler.java` for the server, and a `FileCrawler.js`
-companion.
-
 ### Tell the build
 
 Open `src/com/foamdev/ailab/pom.js` and add the two files:
@@ -423,11 +422,6 @@ javaFiles: [
   { name: 'FOAMDatasetGenerator' }
 ]
 ```
-
-The same name appears twice, for two files:
-
-- **In `files`, with `flags: 'js'`:** the companion, `FOAMDatasetGenerator.js`, for the browser only. Without `java` in its flags, the build generates no Java from it, which would clash with yours.
-- **In `javaFiles`:** the handwritten `FOAMDatasetGenerator.java`, compiled for the server as it is.
 
 ## 3. Jobs in FOAM
 
@@ -814,7 +808,7 @@ Compare with the `lesson-03` tag: `git diff lesson-02 lesson-03`.
 
 See also the [Tips](tips.md) page.
 
-- **The build fails on `FOAMDatasetGenerator`.** Check both files are in `src/com/foamdev/ailab/`, and that `pom.js` lists the companion under `files` with `flags: 'js'`, and the `.java` under `javaFiles`. With `js|java` on the companion, the build generates a second `FOAMDatasetGenerator.java`, which clashes with yours. A Java error names the line in your `.java` file.
+- **The build fails on `FOAMDatasetGenerator`.** Check both files are in `src/com/foamdev/ailab/`, and listed in `pom.js` as in section 2. See [A handwritten Java class with a client companion](tips.md#a-handwritten-java-class-with-a-client-companion) on the Tips page.
 - **`crawl-small` fails with an error that names `FOAMDatasetGenerator`.** The build didn't include the class: check `pom.js`, and rebuild.
 - **The job's Output is empty.** Your `foam3` is older than this lesson's: run `git submodule update` and rebuild with `-c`.
 - **No `CostTrackingLLMService` lines in the log.** The `llmService` entry in `journals/services.jrl` is missing, or the build kept an old copy: rebuild with `-j`.
