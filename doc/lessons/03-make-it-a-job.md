@@ -288,13 +288,6 @@ public class FOAMDatasetGenerator extends AbstractDatasetGenerator {
   @Override public foam.lang.ClassInfo getClassInfo()    { return foam.lang.ClassInfoImpl.forClass(getClass()); }
   public static foam.lang.ClassInfo    getOwnClassInfo() { return foam.lang.ClassInfoImpl.forClass(FOAMDatasetGenerator.class); }
 
-  @Override
-  public foam.lang.FObject fclone() {
-    FOAMDatasetGenerator clone = new FOAMDatasetGenerator(getX());
-    clone.copyFrom(this);
-    return clone;
-  }
-
   /** Determines the category from the file's path and extension. */
   @Override
   public String categoryOf(String item) {
@@ -380,7 +373,6 @@ class needs to cross the network](02-crawl-the-sources.md#what-a-handwritten-cla
 
 - **Two constructors:** the no-argument one, so FOAM can create the generator from JSON, and the one that takes the context.
 - **Two `ClassInfo` methods,** so the generator's JSON names `FOAMDatasetGenerator`, and FOAM can create one from it.
-- **`fclone()`:** FOAM copies objects often; `BatchJob`, for example, saves a copy of the job, generator included, after every item. The copy must be a `FOAMDatasetGenerator` too, not an instance of the abstract parent, so the class says how to make one.
 
 The prompt is a first version. It's enough to count what a run costs, and
 lesson 4 improves it, once you can see the samples it produces.

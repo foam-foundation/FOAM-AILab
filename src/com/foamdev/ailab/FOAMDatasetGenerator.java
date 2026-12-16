@@ -25,13 +25,6 @@ public class FOAMDatasetGenerator extends AbstractDatasetGenerator {
   @Override public foam.lang.ClassInfo getClassInfo()    { return foam.lang.ClassInfoImpl.forClass(getClass()); }
   public static foam.lang.ClassInfo    getOwnClassInfo() { return foam.lang.ClassInfoImpl.forClass(FOAMDatasetGenerator.class); }
 
-  @Override
-  public foam.lang.FObject fclone() {
-    FOAMDatasetGenerator clone = new FOAMDatasetGenerator(getX());
-    clone.copyFrom(this);
-    return clone;
-  }
-
   /** Determines the category from the file's path and extension. */
   @Override
   public String categoryOf(String item) {
