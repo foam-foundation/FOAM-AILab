@@ -28,7 +28,7 @@ p({
     crawler.setMaxFiles(MAX_FILES);
 
     // The generator turns each file into chunks and prompts; a job runs it in the background.
-    // costLabel is the label the cost of this run is reported under, after the calling script.
+    // costLabel is the label the LLM calls of this run are recorded under, after the calling script.
     FOAMDatasetGenerator generator = new FOAMDatasetGenerator(x);
     generator.setCrawler(crawler);
     generator.setDryRun(DRY_RUN);
@@ -38,7 +38,7 @@ p({
     job.setDelegate(generator);
     ((DAO) x.get("jobDAO")).put(job);
 
-    print("Job submitted. Watch it in ML Lab → Jobs: when it completes, its Output has the cost of " +
+    print("Job submitted. Watch it in ML Lab → Jobs: when it completes, its Output has the LLM usage of " +
       generator.getCostLabel() + ( DRY_RUN ? ", estimated." : "." ));
   """
 })
