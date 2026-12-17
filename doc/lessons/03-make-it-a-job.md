@@ -770,25 +770,27 @@ p({
 })
 ```
 
-This overrides foam3's CSpec: same `name`, so the build merges the two entries,
-as with any journal entry (lesson 2). Only `serviceScript` is given, so it
-replaces foam3's; `lazy`, `serve`, `authenticate` and the client part still
-come from foam3. Now the stack is:
+Our entry has the same `name` as foam3's, so the build merges the two, as with
+any journal entry (lesson 2): each property our entry sets replaces foam3's,
+and each property it leaves out keeps foam3's value. Ours sets only
+`description` and `serviceScript`, so `lazy`, `serve`, `authenticate` and the
+client part stay as foam3 defines them. Now the stack is:
 
 ```
 llmService = LoggingLLMService → CostTrackingLLMService → PMLLMService → ClaudeLLMService
 ```
 
-The tracker keeps four kinds of tokens apart, because providers charge them
-at different rates: new input, input read from the provider's prompt cache,
-input written to it, and output. Section 6 says more about the cache.
-
 ### Where the calls are recorded: `llmCostDAO`
 
 The tracker doesn't keep the numbers to itself. For each call, it puts one
-`LLMCost` record into a DAO, `llmCostDAO`: the call's label, whether it was a
-dry run, and its four token counts. foam3 defines it in
-`foam3/src/foam/core/ai/services.jrl`. Shortened:
+`LLMCost` record into a DAO, `llmCostDAO`: the call's label, the model,
+whether it was a dry run, and its tokens. The tokens are kept as four counts, because
+providers charge them at different rates: new input, input read from the
+provider's prompt cache, input written to it, and output. Section 6 says more
+about the cache.
+
+Here are the relevant parts of foam3's definition of `llmCostDAO`, from
+`foam3/src/foam/core/ai/services.jrl`:
 
 ```js
 p({
@@ -812,69 +814,20 @@ p({
 })
 ```
 
-Each setting is one more DAO decorator that `EasyDAO` adds to the chain:
+What each setting does:
 
 - **`setSeqNo(true)`** numbers the records 1, 2, 3, … as they are put. Nothing about a call makes it unique, two calls can have the same label and the same tokens, so each record needs an `id` of its own.
-- **`NO_JOURNAL`:** the records live in memory, like `jobDAO`'s, and are gone when the server restarts. An app that wants to keep them overrides this CSpec with a journal type, such as `SINGLE_JOURNAL`. The tracker doesn't change.
-- **`setFixedSize`** keeps the newest 100,000 records and removes older ones, so the DAO can't grow without limit while the server runs. A full crawl of foam3 makes about 7,000 calls.
+- **`NO_JOURNAL`:** the records live in memory, like `jobDAO`'s, and are gone when the server restarts.
+- **`setFixedSize`** keeps the newest 100,000 records and removes older ones. Some LLM jobs make many calls: our crawl of all of foam3, for example, makes thousands. Even in memory, the records would add up to a large table on a server that runs for a long time, and in most cases the old ones aren't needed. An app that does need the history overrides this CSpec: it removes `setFixedSize`, and adjusts the journal type, for example to `SINGLE_JOURNAL`, so the records survive a restart. The tracker doesn't change.
 - **`setOrder`** lists the newest records first, highest `id` first.
 - **`setRuler(false)`:** no rules run on it.
 - **`"serve": true`:** the browser can read the records. **ML Lab → LLM Costs** shows them as a table.
 
-`LLMCost` also implements `CreatedAware`, so `EasyDAO` adds one more decorator
-without being asked: it sets each record's `created` time as it's put.
+### What the records give you
 
-The tracker itself only creates and puts. From `CostTrackingLLMService`, in
-`foam3/src/foam/core/ai/llm/CostTrackingLLMService.js`:
-
-```java
-LLMCost cost = new LLMCost();
-cost.setLabel(options.getAgentName());
-cost.setDryRun(options.getDryRun());
-cost.setInputTokens(response.getInputTokens());
-cost.setCacheReadTokens(response.getCacheReadTokens());
-cost.setCacheWriteTokens(response.getCacheWriteTokens());
-cost.setOutputTokens(response.getOutputTokens());
-dao.put(cost);
-```
-
-Each call is a new record, and no record is changed afterwards, so the find,
-copy, change, put of section 3 isn't needed here.
-
-### The job adds up its calls
-
-At the start of a run, the dataset generator's `collectBatches` notes the time in its
-`startedAt` property. When the last file is done, `completeBatches` adds up the
-records with the run's label, made since then, and writes the sums to the
-job's output. From `AbstractDatasetGenerator`, in
-`foam3/src/foam/core/ai/dataset/AbstractDatasetGenerator.js`:
-
-```java
-Sink[] sums = new Sink[] {
-  COUNT(),
-  SUM(LLMCost.INPUT_TOKENS),
-  SUM(LLMCost.CACHE_READ_TOKENS),
-  SUM(LLMCost.CACHE_WRITE_TOKENS),
-  SUM(LLMCost.OUTPUT_TOKENS)
-};
-costs.where(AND(
-  EQ(LLMCost.LABEL,    getCostLabel()),
-  EQ(LLMCost.DRY_RUN,  getDryRun()),
-  GTE(LLMCost.CREATED, getStartedAt())
-)).select(new Sequence.Builder(x).setArgs(sums).build());
-```
-
-This is FOAM's query language, **mlang**, in Java:
-
-- **`where`** narrows the DAO to the records that match a predicate: here, the run's label, the same dry-run setting, and created at or after `startedAt`.
-- **`select`** sends each matching record to a **sink**. `COUNT()` counts them, and each `SUM` adds up one property. A `Sequence` passes each record to all five sinks, so one pass over the records fills them all.
-
-The query runs in the DAO, on the server. No records are copied out to be
-added up by hand.
-
-If another job used the same label at the same time, its calls would be
-counted too. With one job per script at a time, as in this series, the sums
-are the job's own.
+- **A row for every LLM call** the app makes through `llmService`, from the dataset generator or anything else: when it was made, its label, the model, and its tokens. For a dry run, it's the model the estimate is for, shown as `dry run: ` and the model. In **ML Lab → LLM Costs**, **Filters** narrows the table to one label, and **Export** saves the rows, for example for a spreadsheet.
+- **A summary in the job's output.** When a dataset job completes, it adds up the calls with its label made while it ran, and writes the sums to its **Output**.
+- **Labels you choose.** The label is how you tell work apart, so give each kind of work its own: `crawl-core` uses `dataset/` and the script's name. If two jobs with the same label ran at the same time, each job's sums would include the other's calls. One run of a script at a time, as in this series, keeps them apart.
 
 ### Run it again
 
@@ -886,7 +839,7 @@ LLM usage of dataset/crawl-small during this job (dry run, estimate): 156 calls,
 ```
 
 Open **ML Lab → LLM Costs**: one row per call, newest at the top, 156 for
-this job. The first job's calls aren't there: nothing was recording yet.
+this job.
 
 ![ML Lab → LLM Costs, with a row for each call of the crawl-small job](images/03-llm-costs.png)
 
@@ -932,7 +885,9 @@ input tokens ÷ 1,000,000 × input price  +  output tokens ÷ 1,000,000 × outpu
 
 As an example, take an input price of $1 and an output price of $5 per
 million tokens. These are round numbers for the arithmetic, not a real
-provider's prices; look those up on the provider's pricing page.
+provider's prices. Prices differ from model to model: look up the ones for
+the model in the **Model** column of **LLM Costs**, on the provider's
+pricing page.
 
 - **Input:** 5.54 × $1 = $5.54.
 - **Output, at most:** 13.92 × $5 = $69.60.
@@ -994,12 +949,21 @@ p({
 works wherever the two clones sit, as long as they are next to each other.
 If you cloned FOAM-Recipes somewhere else, use that path instead.
 
-Only `src`: FOAM-Recipes' other files are its build and journals, and its
-`foam-tutorial.md` only points to foam3's tutorial, which `crawl-foam3`
-already covers.
+Only `src`, where the app's own code is. The rest of FOAM-Recipes would add
+nothing new: its `foam3` folder is a copy of the foam3 that `crawl-foam3`
+already covers, the `build` folder that a build creates holds generated code,
+and its other files are build scripts, journals and deployment settings.
 
-Rebuild with `-j`, run `crawl-recipes`, and check its job's output.
-<!-- TODO: crawl-recipes numbers from Vesna's run: files, calls, tokens. -->
+Rebuild with `-j`, run `crawl-recipes`, and check its job's output. Its
+**Status Msg** ends with `(22 / 22)`, and **Output** has one line:
+
+```
+LLM usage of dataset/crawl-recipes during this job (dry run, estimate): 27 calls, 26,820 input tokens, 0 cache read, 0 cache write, at most 55,296 output tokens.
+```
+
+22 files and 27 calls: a small app next to foam3's thousands, and cheap to
+add. What it brings is different: FOAM as an app uses it, rather than FOAM
+itself.
 
 The new source is one short script, and `crawl-core`, the dataset generator and the
 job didn't change.
