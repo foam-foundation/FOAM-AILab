@@ -642,7 +642,7 @@ What the new code does:
 
 - **It creates the generator** and gives it the crawler that `crawl-core` already set up.
 - **`DRY_RUN` defaults to true,** so the generator builds every call but sends none. Lesson 4 turns it off.
-- **`costLabel` names the run,** after the script that ran `crawl-core`: `currentScript` is the script you pressed **Run** on, so `crawl-small` gives `dataset/crawl-small`. Each LLM call of the run is recorded under that label.
+- **`costLabel` names the run,** after the script that ran `crawl-core`: `currentScript` is the script you pressed **Run** on, so `crawl-small` gives `dataset/crawl-small`. Section 5 records each LLM call of the run under that label.
 - **It submits the job** with a `put` into `jobDAO`, and returns at once.
 
 Rebuild with `-j`, so the new `crawl-core` replaces the old one:
@@ -660,7 +660,6 @@ Job submitted. Watch it in ML Lab → Jobs: when it completes, its Output has th
 The script ended, but the job may still be running. Open **ML Lab → Jobs**
 and open the newest job, a `BatchJob`:
 
-<!-- TODO: retake the screenshot: Output now shows "No LLM usage of …". -->
 ![The crawl-small job in ML Lab → Jobs, Completed, with a hint in Output](images/03-crawl-small-job.png)
 
 - **Status:** `Completed`.
@@ -668,7 +667,7 @@ and open the newest job, a `BatchJob`:
 - **Output:** no numbers yet, but a hint:
 
 ```
-No LLM usage of dataset/crawl-small recorded during this job. If the job made calls, add CostTrackingLLMService to the llmService stack to track them.
+No LLM usage of dataset/crawl-small recorded. To track it, add CostTrackingLLMService to the llmService stack in its CSpec.
 ```
 
 Scroll up, and you'll find the generator's settings inside the job, among
@@ -805,6 +804,7 @@ p({
         .setComparator(foam.mlang.MLang.DESC(foam.core.ai.llm.LLMCost.ID))
         .setSize(100000)
         .build())
+      .setOrder(new foam.mlang.order.Comparator[] { foam.mlang.MLang.DESC(foam.core.ai.llm.LLMCost.ID) })
       .setRuler(false)
       .build();
   """,
@@ -817,6 +817,7 @@ Each setting is one more DAO decorator that `EasyDAO` adds to the chain:
 - **`setSeqNo(true)`** numbers the records 1, 2, 3, … as they are put. Nothing about a call makes it unique, two calls can have the same label and the same tokens, so each record needs an `id` of its own.
 - **`NO_JOURNAL`:** the records live in memory, like `jobDAO`'s, and are gone when the server restarts. An app that wants to keep them overrides this CSpec with a journal type, such as `SINGLE_JOURNAL`. The tracker doesn't change.
 - **`setFixedSize`** keeps the newest 100,000 records and removes older ones, so the DAO can't grow without limit while the server runs. A full crawl of foam3 makes about 7,000 calls.
+- **`setOrder`** lists the newest records first, highest `id` first.
 - **`setRuler(false)`:** no rules run on it.
 - **`"serve": true`:** the browser can read the records. **ML Lab → LLM Costs** shows them as a table.
 
@@ -880,7 +881,6 @@ are the job's own.
 Rebuild with `-j`, so the new `llmService` entry is loaded, and run
 `crawl-small` again. This time, the job's **Output** has the numbers:
 
-<!-- TODO: confirm the crawl-small numbers with the current prompt. -->
 ```
 LLM usage of dataset/crawl-small during this job (dry run, estimate): 156 calls, 110,747 input tokens, 0 cache read, 0 cache write, at most 319,488 output tokens.
 ```
@@ -888,7 +888,6 @@ LLM usage of dataset/crawl-small during this job (dry run, estimate): 156 calls,
 Open **ML Lab → LLM Costs**: one row per call, newest at the top, 156 for
 this job. The first job's calls aren't there: nothing was recording yet.
 
-<!-- TODO: screenshot of ML Lab → LLM Costs, saved as images/03-llm-costs.png. -->
 ![ML Lab → LLM Costs, with a row for each call of the crawl-small job](images/03-llm-costs.png)
 
 ## 6. Read the estimate
