@@ -8,9 +8,9 @@ calling the LLM once.
 
 **What you'll learn:**
 
-- How the dataset generator turns a file into LLM calls, and how to write the app's own generator as a handwritten Java class with a client companion
+- How the dataset generator turns a file into LLM calls, and how to write the app's own dataset generator as a handwritten Java class with a client companion
 - What a job is in FOAM: how it is submitted, run in the background, and watched while it works
-- How `BatchJob` drives any `Batchable`, such as the generator, one item at a time
+- How `BatchJob` drives any `Batchable`, such as the dataset generator, one item at a time
 - How the `llmService` is built from decorators, and how the app adds a cost tracker that records each call in a DAO
 - How a dry run estimates what a run will cost before anything is spent
 
@@ -180,7 +180,7 @@ mode: it builds every call a real run would make, but sends none of them, and
 when it's done, it tells us what they would cost. In the next lesson, we
 switch the dry run off, and the same job makes the calls for real.
 
-## 2. From files to LLM calls: the generator
+## 2. From files to LLM calls: the dataset generator
 
 ### What happens to each item
 
@@ -199,13 +199,13 @@ in `foam3/src/foam/core/ai/dataset/AbstractDatasetGenerator.js`.
 
 It isn't tied to files. Its `crawler` is any `DataCrawler`, the interface you
 met in [lesson 2](02-crawl-the-sources.md#2-crawlers-in-foam): `collect`
-returns the list of items, and `fetch` returns one item's text. The generator
+returns the list of items, and `fetch` returns one item's text. The dataset generator
 only ever sees those two things, an item's id and its text. With a
 `FileCrawler`, as here, an item is a file path; with another crawler, it
-could be a web page, or a row in a DAO, and the generator would work the same
+could be a web page, or a row in a DAO, and the dataset generator would work the same
 way.
 
-The generator calls the crawler, then works through the items and does steps
+The dataset generator calls the crawler, then works through the items and does steps
 1 to 4 for each. It is abstract: it leaves three methods to the app, because
 only the app knows what its items are and what it wants to learn from them:
 
@@ -224,7 +224,7 @@ limit. A whole file is often too long, and mixes many ideas. So each file is
 cut into chunks, and each chunk becomes one call.
 
 Where to cut depends on what kind of content is in the file. So the
-generator sorts each file into a **category** first, and the category also
+dataset generator sorts each file into a **category** first, and the category also
 goes into the prompt, so the LLM knows what it's looking at. We distinguish
 these:
 
@@ -242,12 +242,12 @@ into one chunk per model. Every other category gets the fallback: it's cut at
 paragraph breaks, into chunks of up to `maxChunkSize` characters, 2,000 by
 default. We'll refine the others as we go.
 
-### The app's own generator
+### The app's own dataset generator
 
 Now let's start our own dataset generator, `FOAMDatasetGenerator`. It's the
 first class we write for the app.
 
-Similar to `FileCrawler` in lesson 2, our generator is a handwritten Java
+Similar to `FileCrawler` in lesson 2, our dataset generator is a handwritten Java
 class that extends a modelled base: `FileCrawler` extends
 `AbstractFileCrawler`, and `FOAMDatasetGenerator` extends
 `AbstractDatasetGenerator`. The base holds every setting, such as
@@ -370,19 +370,19 @@ server and the browser needs a few extra lines, which you'll find at the top
 of the class. Lesson 2 listed them in [What a handwritten class needs to cross
 the network](02-crawl-the-sources.md#what-a-handwritten-class-needs-to-cross-the-network):
 
-- **Two constructors:** the no-argument one, so FOAM can create the generator from JSON, and the one that takes the context.
-- **Two `ClassInfo` methods,** so the generator's JSON names `FOAMDatasetGenerator`, and FOAM can create one from it.
+- **Two constructors:** the no-argument one, so FOAM can create the dataset generator from JSON, and the one that takes the context.
+- **Two `ClassInfo` methods,** so the dataset generator's JSON names `FOAMDatasetGenerator`, and FOAM can create one from it.
 
 A word on the prompt in `buildSystemPrompt`. The prompt matters more than
 anything else for getting good samples, and it gets our full attention in
 the next lesson. This lesson is about wiring the pieces together: the
-generator, the job and the cost estimate. So we start with a deliberately
+dataset generator, the job and the cost estimate. So we start with a deliberately
 simple prompt, good enough to count what a run would cost, and improve it in
 lesson 4, once we can see the samples it produces.
 
 ### Its client companion
 
-Even though the generator is server logic, we'll need to reference it from
+Even though the dataset generator is server logic, we'll need to reference it from
 the browser too. A handwritten `.java` file gives the browser nothing, so,
 just as with `FileCrawler`, the class needs a **client companion**: a model
 with the same name and no code.
@@ -538,7 +538,7 @@ It drives a **delegate** that implements the `Batchable` interface, in
 - **`processBatch(item)`:** do the work for one batch.
 - **`completeBatches(job)`:** called once, after the last batch, for work on the whole run, such as a summary in the job's output.
 
-What a batch is depends on the delegate. For our generator, a batch is one
+What a batch is depends on the delegate. For our dataset generator, a batch is one
 file, and its `item` is the file's path.
 
 `BatchJob` calls `collectBatches` once, then `processBatch` for each batch,
@@ -554,8 +554,8 @@ calls `completeBatches`.
 - **`completeBatches`** writes the run's LLM usage to the job's output.
 
 So the job is
-a `BatchJob` with the generator as its delegate, and the crawler inside the
-generator:
+a `BatchJob` with the dataset generator as its delegate, and the crawler inside the
+dataset generator:
 
 ```
 BatchJob
@@ -573,9 +573,9 @@ when the calls are real and a run takes hours.
 ### The job reaches the browser
 
 You'll watch the job in **ML Lab → Jobs**. That screen reads `jobDAO` from
-the browser, so the job, with its generator and crawler inside, travels from
+the browser, so the job, with its dataset generator and crawler inside, travels from
 the server to the browser, as JSON. That's what the client companions are
-for: `FOAMDatasetGenerator.js` for the generator, and foam3's `FileCrawler.js`
+for: `FOAMDatasetGenerator.js` for the dataset generator, and foam3's `FileCrawler.js`
 for the crawler. Without them, the browser couldn't create those two objects
 from the JSON, and the job would arrive without its delegate. As in
 [lesson 2](02-crawl-the-sources.md#client-and-server), a FOAM class that
@@ -640,8 +640,8 @@ p({
 
 What the new code does:
 
-- **It creates the generator** and gives it the crawler that `crawl-core` already set up.
-- **`DRY_RUN` defaults to true,** so the generator builds every call but sends none. Lesson 4 turns it off.
+- **It creates the dataset generator** and gives it the crawler that `crawl-core` already set up.
+- **`DRY_RUN` defaults to true,** so the dataset generator builds every call but sends none. Lesson 4 turns it off.
 - **`costLabel` names the run,** after the script that ran `crawl-core`: `currentScript` is the script you pressed **Run** on, so `crawl-small` gives `dataset/crawl-small`. Section 5 records each LLM call of the run under that label.
 - **It submits the job** with a `put` into `jobDAO`, and returns at once.
 
@@ -670,12 +670,12 @@ and open the newest job, a `BatchJob`:
 No LLM usage of dataset/crawl-small recorded. To track it, add CostTrackingLLMService to the llmService stack in its CSpec.
 ```
 
-Scroll up, and you'll find the generator's settings inside the job, among
+Scroll up, and you'll find the dataset generator's settings inside the job, among
 them **Dry Run**, **Cost Label** and **Started At**: the job travelled to the
 browser with its delegate.
 
 The job did its work: it cut all 11 files into chunks, and sent each chunk to
-the LLM service as a dry run. But nothing counted the calls. The generator
+the LLM service as a dry run. But nothing counted the calls. The dataset generator
 doesn't count them itself, on purpose: counting belongs in the service that
 every LLM call goes through. The next section adds it there.
 
@@ -705,7 +705,7 @@ lists many more: for caching, validation, logging, and making a DAO read-only.
 
 ### `llmService` is built from decorators
 
-The LLM service is built the same way. The generator doesn't call a provider
+The LLM service is built the same way. The dataset generator doesn't call a provider
 such as Claude directly. It calls the
 `llmService` from its context, and that service is a stack. foam3 defines it
 in `foam3/src/foam/core/ai/services.jrl`:
@@ -739,17 +739,17 @@ llmService = LoggingLLMService → PMLLMService → ClaudeLLMService
 - **`PMLLMService`** measures how long each call takes.
 - **`ClaudeLLMService`** is the provider: it sends the call to Claude.
 
-The generator sees only `llmService`. To add a layer, or to swap Claude for
-another provider, you change the CSpec, not the generator.
+The dataset generator sees only `llmService`. To add a layer, or to swap Claude for
+another provider, you change the CSpec, not the dataset generator.
 
 ### Add the cost tracker
 
-The generator sends every call to `llmService`, and so does anything else in
+The dataset generator sends every call to `llmService`, and so does anything else in
 the app that calls an LLM. That makes the stack the right place to count the
 cost: one layer that sees every call, real calls and dry runs alike.
 
 That layer is foam3's `CostTrackingLLMService`. It records the tokens of each
-call, with its label: the request's `agentName`, which our generator sets to
+call, with its label: the request's `agentName`, which our dataset generator sets to
 its `costLabel`. Add it to the app's stack. Open `journals/services.jrl` in your
 clone and add:
 
@@ -843,7 +843,7 @@ copy, change, put of section 3 isn't needed here.
 
 ### The job adds up its calls
 
-At the start of a run, the generator's `collectBatches` notes the time in its
+At the start of a run, the dataset generator's `collectBatches` notes the time in its
 `startedAt` property. When the last file is done, `completeBatches` adds up the
 records with the run's label, made since then, and writes the sums to the
 job's output. From `AbstractDatasetGenerator`, in
@@ -1001,7 +1001,7 @@ already covers.
 Rebuild with `-j`, run `crawl-recipes`, and check its job's output.
 <!-- TODO: crawl-recipes numbers from Vesna's run: files, calls, tokens. -->
 
-The new source is one short script, and `crawl-core`, the generator and the
+The new source is one short script, and `crawl-core`, the dataset generator and the
 job didn't change.
 
 ## 8. The problem for the next lesson
