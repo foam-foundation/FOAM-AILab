@@ -147,7 +147,7 @@ and the better the trained model. You'll write a first, simple version of it
 in section 2, and improve it in lesson 4, once you can see the samples it
 produces.
 
-### The problem: what will it cost?
+### Two problems: the cost, and a long run
 
 One piece of code, one call to the LLM, a few samples back. That's simple
 enough for a single enum. But at the end of lesson 2, `crawl-foam3` found
