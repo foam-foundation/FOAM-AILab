@@ -863,18 +863,16 @@ records these estimates as it does real replies, marked as a dry run.
 Run `crawl-foam3`, wait until its job completes in **ML Lab → Jobs**, and
 open it. **Output** has one line:
 
-<!-- TODO: re-run crawl-foam3 for fresh numbers (wider definitions, longer prompt). -->
-
 ```
-LLM usage of dataset/crawl-foam3 during this job (dry run, estimate): 6,796 calls, 5,542,899 input tokens, 0 cache read, 0 cache write, at most 13,918,208 output tokens.
+LLM usage of dataset/crawl-foam3 during this job (dry run, estimate): 7,891 calls, 6,211,037 input tokens, 0 cache read, 0 cache write, at most 16,160,768 output tokens.
 ```
 
 Your numbers will differ a little, with the foam3 version.
 
-- **6,796 calls** for 4,073 files: one call per chunk, and many files give more than one chunk.
-- **5.5 million input tokens:** about 800 per call, prompt and chunk together.
+- **7,891 calls** for 4,074 files: one call per chunk, and many files give more than one chunk.
+- **6.2 million input tokens:** about 800 per call, prompt and chunk together.
 - **0 cache read and write:** a dry run can't know what the provider will cache.
-- **At most 13.9 million output tokens:** 6,796 × 2,048, the ceiling.
+- **At most 16.2 million output tokens:** 7,891 × 2,048, the ceiling.
 
 ### From tokens to money
 
@@ -891,9 +889,9 @@ provider's prices. Prices differ from model to model: look up the ones for
 the model in the **Model** column of **LLM Costs**, on the provider's
 pricing page.
 
-- **Input:** 5.54 × $1 = $5.54.
-- **Output, at most:** 13.92 × $5 = $69.60.
-- **In all, at most about $75.**
+- **Input:** 6.21 × $1 = $6.21.
+- **Output, at most:** 16.16 × $5 = $80.80.
+- **In all, at most about $87.**
 
 The output figure is the ceiling. Three short samples per chunk need far
 fewer than 2,048 tokens, so the real cost is lower, and lesson 4 shows how
