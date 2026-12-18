@@ -79,10 +79,12 @@ Only `foam3` changes; your own files stay as they are. Then build:
 The dataset is a list of **training samples**. There are several formats for
 them; for this series we chose Alpaca, which you saw in
 [lesson 0](00-setup.md#1-where-were-going): an instruction, an optional input,
-and the output the model should learn to give. Lesson 0's sample was about
-the capital of France. Ours are about FOAM.
+and the output the model should learn to give. Lesson 0's sample, the one
+[Neural Network Training Demystified](../foundations/Neural-Network-Training-Demystified.md#the-sample)
+follows through one training step, was about the capital of France. Ours are
+about FOAM.
 
-Writing them by hand would take far too long: depending on the size of the
+Writing data samples by hand would take far too long: depending on the size of the
 model, training needs thousands of samples. So they have to be generated, and
 there is more than one way to do it. You could, for example, go through a
 project's git history, and turn each commit's description into an instruction
@@ -122,15 +124,38 @@ one:
 {
   "instruction": "Declare a FOAM enum for the categories of an ingredient, such as fish, dairy and eggs.",
   "input": "",
-  "output": "foam.ENUM({\n  package: 'com.foamdev.cook',\n  name: 'IngredientCategory',\n  values: [\n    { name: 'FISH' },\n    { name: 'DAIRY' },\n    { name: 'EGGS' }\n  ]\n})"
+  "output": "foam.ENUM({
+    package: 'com.foamdev.cook',
+    name: 'IngredientCategory',
+    values: [
+      { name: 'FISH' },
+      { name: 'DAIRY' },
+      { name: 'EGGS' }
+    ]
+  })"
 }
 ```
 
 ```json
 {
   "instruction": "Add a VEGETABLE category to this enum.",
-  "input": "foam.ENUM({ package: 'com.foamdev.cook', name: 'IngredientCategory', values: [ { name: 'FISH' }, { name: 'EGGS' } ] })",
-  "output": "foam.ENUM({ package: 'com.foamdev.cook', name: 'IngredientCategory', values: [ { name: 'FISH' }, { name: 'EGGS' }, { name: 'VEGETABLE' } ] })"
+  "input": "foam.ENUM({
+    package: 'com.foamdev.cook',
+    name: 'IngredientCategory',
+    values: [
+      { name: 'FISH' },
+      { name: 'EGGS' }
+    ]
+  })",
+  "output": "foam.ENUM({
+    package: 'com.foamdev.cook',
+    name: 'IngredientCategory',
+    values: [
+      { name: 'FISH' },
+      { name: 'EGGS' },
+      { name: 'VEGETABLE' }
+    ]
+  })"
 }
 ```
 
@@ -140,7 +165,7 @@ learns how FOAM code is written, and what a developer asks for when they
 write it.
 
 The LLM can do this only because it's told to. Each piece of code goes out
-with instructions, the **prompt**, that ask for exactly this: a few samples,
+with a **prompt**, the text that asks the LLM for exactly this: a few samples,
 as JSON, that teach the FOAM patterns the piece shows. The prompt decides
 what the samples are like, so the better the prompt, the better the samples,
 and the better the trained model. You'll write a first, simple version of it
@@ -175,10 +200,11 @@ thousands of LLM calls it isn't: the script blocks until it's done, you can't
 see how far it got, and a restart loses everything.
 
 This lesson solves both. We move the work into a **job**, which runs in the
-background and shows its progress. And we set the job up to run in **dry-run**
-mode: it builds every call a real run would make, but sends none of them, and
-when it's done, it tells us what they would cost. In the next lesson, we
-switch the dry run off, and the same job makes the calls for real.
+background and shows its progress. And we mark every LLM call the job makes
+as a **dry run**: the job builds each call as a real run would, but the LLM
+provider doesn't send it, and answers with an estimate of its tokens instead.
+When the job is done, it tells us what the calls would cost. In the next
+lesson, we switch the dry run off, and the same job makes the calls for real.
 
 ## 2. From files to LLM calls: the dataset generator
 
@@ -189,7 +215,7 @@ a file: the path of one FOAM source file, from foam3, and later from
 FOAM-Recipes. For each of those items, the dataset is built in a few steps:
 
 1. **Chunk:** cut the item's text into meaningful pieces. We try to cut out self-contained pieces, such as one model, and fall back on cutting by size only when nothing better fits.
-2. **Prompt:** wrap each piece in instructions, the prompt, that ask for training samples.
+2. **Prompt:** wrap each piece in a prompt that asks for training samples.
 3. **Call:** send the prompt to the LLM.
 4. **Store:** keep the samples the LLM writes back.
 
@@ -206,16 +232,15 @@ could be a web page, or a row in a DAO, and the dataset generator would work the
 way.
 
 The dataset generator calls the crawler, then works through the items and does steps
-1 to 4 for each. It is abstract: it leaves three methods to the app, because
-only the app knows what its items are and what it wants to learn from them:
+1 to 4 for each. It is abstract: the app writes the methods that depend on
+what its items are and what it wants to learn from them. In this lesson, we
+write three of them:
 
 - **`chunk()`:** how to cut one item's text into pieces.
-- **`categoryOf()`:** a category for each item, such as `js` or `markdown`, which goes into the prompt.
-- **`buildSystemPrompt()`:** the instructions sent with every call.
+- **`categoryOf()`:** a category for each item, such as `js` or `markdown` in our case.
+- **`buildSystemPrompt()`:** the system prompt, the part of the prompt that sets out the task.
 
-In the application we are developing, the data source is FOAM code on your
-hard drive, so our items are files. Next, we write our own versions of these
-three methods for those files.
+We leave its other methods as they are for now.
 
 ### Why cut files into chunks?
 
@@ -229,9 +254,9 @@ goes into the prompt, so the LLM knows what it's looking at. We distinguish
 these:
 
 - **`test`:** any file in a `test` folder. Tests show how code is used, which makes good samples of their own, so they get a category whatever their file type.
-- **`flow`:** a `flows.jrl` file. It holds flows, documents the app shows as pages, like the welcome page from lesson 0, stored as journal entries.
+- **`flow`:** it holds [flows](https://github.com/foam-foundation/foam3/blob/development/doc/guides/Reflow.md): interactive documents that mix text with commands you can run, stored as journal entries. Lesson 0's welcome page is a simple one, with text only.
 - **`js`:** FOAM models, written in JavaScript. One model, one `foam.CLASS`, is a natural unit: it's one idea, with its properties and methods together.
-- **`java`:** handwritten Java, such as `FileCrawler.java` from lesson 2.
+- **`java`:** Java code, such as classes and their methods.
 - **`jrl`:** journals, such as CSpecs, menus and scripts.
 - **`markdown`:** guides and documentation.
 - **`mixed`:** anything else.
@@ -248,8 +273,7 @@ Now let's start our own dataset generator, `FOAMDatasetGenerator`. It's the
 first class we write for the app.
 
 Similar to `FileCrawler` in lesson 2, our dataset generator is a handwritten Java
-class that extends a modelled base: `FileCrawler` extends
-`AbstractFileCrawler`, and `FOAMDatasetGenerator` extends
+class that extends a modelled base: 
 `AbstractDatasetGenerator`. The base holds every setting, such as
 `maxChunkSize` and `samplesPerChunk`, and our class adds only server logic.
 For that case, lesson 2 recommended a plain Java class [in a handwritten
@@ -364,16 +388,16 @@ public class FOAMDatasetGenerator extends AbstractDatasetGenerator {
 }
 ```
 
-The class implements the three methods that `AbstractDatasetGenerator`
-calls and leaves to the app, plus a few helpers.
+The class implements the three methods listed above, plus a few helpers.
 
-As you may recall from lesson 2, a handwritten class that travels between the
-server and the browser needs a few extra lines, which you'll find at the top
-of the class. Lesson 2 listed them in [What a handwritten class needs to cross
+As you may recall from lesson 2, an object travels between the server and the
+browser as JSON: FOAM writes it as JSON on one side, and creates it again from
+the JSON on the other. A handwritten class needs a few extra lines for that,
+which you'll find at the top of the class. Lesson 2 listed them in [What a handwritten class needs to cross
 the network](02-crawl-the-sources.md#what-a-handwritten-class-needs-to-cross-the-network):
 
 - **Two constructors:** the no-argument one, so FOAM can create the dataset generator from JSON, and the one that takes the context.
-- **Two `ClassInfo` methods,** so the dataset generator's JSON names `FOAMDatasetGenerator`, and FOAM can create one from it.
+- **Two `ClassInfo` methods,** so FOAM knows the class, both when it writes the dataset generator as JSON and when it creates one from JSON.
 
 A word on the prompt in `buildSystemPrompt`. The prompt matters more than
 anything else for getting good samples, and it gets our full attention in
@@ -481,6 +505,7 @@ p({
       .setGuid(true)
       .setJournalType(foam.dao.JournalType.NO_JOURNAL)
       .setOf(foam.core.job.Job.getOwnClassInfo())
+      .setOrder(new foam.mlang.order.Comparator[] { foam.mlang.MLang.DESC(foam.core.job.Job.CREATED) })
       .build();
   """,
   ...
@@ -494,26 +519,28 @@ How it works:
 - **The job reports as it goes, through `jobDAO`,** so anyone looking at the job sees how far it is. `reportProgress` updates the stored job the FOAM way, explained in the note below.
 - **Its status tells you where it is:** `SCHEDULED` when submitted, `RUNNING`, then `COMPLETED`, or `FAILED` with the error.
 - **`"serve": true`** makes the server offer `jobDAO` to the browser, as in lesson 1, so a screen in the app can show the jobs.
+- **`setOrder`** lists the newest jobs first, by the time each was created.
 
 > [!IMPORTANT]
-> **To change a stored object: find, copy, change, put.** A DAO keeps its
-> own copy of each object it stores, and FOAM never changes a stored object
-> in place. In Java, the object `find` returns is even frozen: calling a
-> setter on it fails. So to update one:
+> **To change a stored object: find, clone, change, put.** The objects a DAO
+> returns are immutable: in Java, the object `find` returns is frozen, and
+> calling a setter on it fails. To change an object, you clone it, change
+> the clone, and put the clone back, which replaces the stored object:
 >
-> 1. **Find** the current version by its id. That way you pick up any change someone else made in the meantime.
-> 2. **Copy** it with `fclone()`.
-> 3. **Change** the copy.
-> 4. **Put** the copy back into the DAO.
+> 1. **Find** it again by its primary key, usually its `id`, rather than changing an instance you're already holding: someone else may have changed the stored object since you got yours.
+> 2. **Clone** it with `fclone()`.
+> 3. **Change** the clone.
+> 4. **Put** the clone back into the DAO.
 >
-> `reportProgress` works this way: it finds the job in `jobDAO`, takes its
+> [`reportProgress`](https://github.com/foam-foundation/foam3/blob/8cf5ce60bd61ae6fcc817d9dbd60520af4065ef6/src/foam/core/job/Job.js#L199-L212)
+> works this way: it finds the job in `jobDAO`, takes its
 > current status from there, for example a request from the browser to
 > suspend it, sets the progress and status message, and puts the job back.
 > It's an easy step to forget, and the error it causes is often far from the
 > line that caused it. See also [Changing a stored object](tips.md#changing-a-stored-object)
 > on the Tips page.
 
-> [!IMPORTANT]
+> [!NOTE]
 > **`jobDAO` lives in memory only:** that's `NO_JOURNAL` in its CSpec. A job
 > is a request being worked on, not a record: it doesn't survive a restart,
 > and finished jobs are removed after a day. Anything worth keeping, such as the samples in lesson 4, the job
@@ -572,16 +599,38 @@ running job can be **suspended** between two files. A dry run doesn't need
 them, since it takes seconds and costs nothing. You'll use both in lesson 4,
 when the calls are real and a run takes hours.
 
-### The job reaches the browser
+### The Jobs screen
 
-You'll watch the job in **ML Lab → Jobs**. That screen reads `jobDAO` from
-the browser, so the job, with its dataset generator and crawler inside, travels from
-the server to the browser, as JSON. That's what the client companions are
-for: `FOAMDatasetGenerator.js` for the dataset generator, and foam3's `FileCrawler.js`
-for the crawler. Without them, the browser couldn't create those two objects
-from the JSON, and the job would arrive without its delegate. As in
-[lesson 2](02-crawl-the-sources.md#client-and-server), a FOAM class that
-travels has a server side and a client side.
+foam3 gives `jobDAO` a screen of its own, **ML Lab → Jobs**. It's a menu, in
+`foam3/src/foam/core/ai/training/menus.jrl`:
+
+```js
+p({
+  "class": "foam.core.menu.Menu",
+  "id": "ml.jobs",
+  "parent": "ml",
+  "label": "Jobs",
+  "order": 2,
+  "authenticate": true,
+  "handler": {
+    "class": "foam.core.menu.DAOMenu2",
+    "config": {"class": "foam.comics.v2.DAOControllerConfig", "daoKey": "jobDAO"}
+  }
+})
+```
+
+Lesson 0's About menu has a `FlowMenu` handler, which opens a page. This one
+has a `DAOMenu2` handler, which opens the DAO named by `daoKey`: a table of
+its objects, and a page for each one, with no view code of our own. `parent`
+puts the menu under ML Lab, and `order` sets its place there.
+
+The screen runs in the browser and reads `jobDAO` from there, which
+`"serve": true` allows. So each job travels from the server to the browser as
+JSON, with its dataset generator and crawler inside. That's what the client
+companions are for: `FOAMDatasetGenerator.js` for the dataset generator, and
+foam3's `FileCrawler.js` for the crawler. Without them, the browser couldn't
+create those two objects from the JSON, and the job would arrive without its
+delegate.
 
 > 🐒 **Curious?** foam3's
 > [README for jobs](https://github.com/foam-foundation/foam3/blob/development/src/foam/core/job/README.md),
@@ -659,8 +708,12 @@ Then run `crawl-small`. Its output is one line:
 Job submitted. Watch it in ML Lab → Jobs: when it completes, its Output has the LLM usage of dataset/crawl-small, estimated.
 ```
 
-The script ended, but the job may still be running. Open **ML Lab → Jobs**
-and open the newest job, a `BatchJob`:
+The script ended, but the job may still be running. Open **ML Lab → Jobs**:
+the newest job is at the top.
+
+![ML Lab → Jobs, with the crawl-small job, Completed](images/03-jobs.png)
+
+Open it, a `BatchJob`:
 
 ![The crawl-small job in ML Lab → Jobs, Completed, with a hint in Output](images/03-crawl-small-job.png)
 
