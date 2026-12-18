@@ -874,7 +874,7 @@ Rebuild with `-j`, so the new `llmService` entry is loaded, and run
 `crawl-small` again. This time, the job's **Output** has the numbers:
 
 ```
-LLM usage of dataset/crawl-small during this job (dry run, estimate): 156 calls, 111,244 input tokens, 0 cache read, 0 cache write, at most 319,488 output tokens.
+LLM usage of dataset/crawl-small during this job (dry run, estimate): 156 calls, 111,288 input tokens, 0 cache read, 0 cache write, at most 319,488 output tokens.
 ```
 
 Open **ML Lab → LLM Costs**: one row per call, newest at the top, 156 for
@@ -905,7 +905,7 @@ until its **Status** is `Completed`. Then
 click its row to see the job's details. **Output** has one line:
 
 ```
-LLM usage of dataset/crawl-foam3 during this job (dry run, estimate): 7,891 calls, 6,211,037 input tokens, 0 cache read, 0 cache write, at most 16,160,768 output tokens.
+LLM usage of dataset/crawl-foam3 during this job (dry run, estimate): 7,891 calls, 6,213,111 input tokens, 0 cache read, 0 cache write, at most 16,160,768 output tokens.
 ```
 
 Your numbers will differ a little, with the foam3 version.
@@ -943,7 +943,7 @@ the calls cost nothing but time.
 ### Where the input goes
 
 Earlier, we said the input comes to about 800 tokens per call, prompt and
-chunk together: 6,211,037 tokens for 7,891 calls is 787 with the following tokens split approximation:
+chunk together: 6,213,111 tokens for 7,891 calls is 787 with the following tokens split approximation:
 
 - **The system prompt** from `buildSystemPrompt`: about 200 tokens, about 780 characters at four characters per token. It's the same text in every call, apart from the category.
 - **The request around it:** the model's name, the settings, and the line that names the chunk's category and file: about 50 tokens.
@@ -1005,7 +1005,7 @@ Rebuild with `-j`, run `crawl-recipes`, and check its job's output. Its
 **Status Msg** ends with `(22 / 22)`, and **Output** has one line:
 
 ```
-LLM usage of dataset/crawl-recipes during this job (dry run, estimate): 27 calls, 26,910 input tokens, 0 cache read, 0 cache write, at most 55,296 output tokens.
+LLM usage of dataset/crawl-recipes during this job (dry run, estimate): 27 calls, 26,918 input tokens, 0 cache read, 0 cache write, at most 55,296 output tokens.
 ```
 
 22 files and 27 calls: a small app next to foam3's thousands, and cheap to
