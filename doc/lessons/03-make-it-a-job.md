@@ -897,7 +897,19 @@ records these estimates as it does real replies, marked as a dry run.
 
 ### The estimate for all of foam3
 
-Now for all of foam3. Go back to **ML Lab → Scripts**, open `crawl-foam3`,
+Now for all of foam3. First, check that `crawl-foam3` in
+`journals/scripts.jrl` has the size limit from the end of
+[lesson 2](02-crawl-the-sources.md#8-widen-the-crawl):
+
+```java
+long MAX_FILE_SIZE = 100000L; // 100 KB
+```
+
+Without it, the crawl also takes a few very large files, and your numbers
+come out much higher than the ones below. If it's missing, add it under the
+`SOURCE_PATHS` line, and rebuild with `./build.sh -Jdemo,vault -jc`.
+
+Then go back to **ML Lab → Scripts**, open `crawl-foam3`,
 press **Run**, and confirm. The job takes longer than `crawl-small`'s, as it
 works through about 4,000 files. Open **ML Lab → Jobs**: the job's **Progress**
 and **Status Msg** show how far it is, and **Refresh** updates them. Wait
@@ -1048,6 +1060,7 @@ See also the [Tips](tips.md) page.
 - **The job's Output is empty.** Your `foam3` is older than this lesson's: run `git submodule update` and rebuild with `-c`.
 - **The job's Output says `No LLM usage of …`, after section 5.** The `llmService` entry in `journals/services.jrl` is missing, or the build kept an old copy: rebuild with `-j`.
 - **ML Lab → LLM Costs is empty after a restart.** That's expected: `llmCostDAO` lives in memory.
+- **`crawl-foam3` makes far more calls than 7,891.** Its `MAX_FILE_SIZE` line from lesson 2 is missing, so a few very large files are crawled too. Add it as in section 6, and rebuild with `-j`.
 - **`crawl-recipes` reports 0 files.** FOAM-Recipes isn't next to your clone. Check where it is, and adjust the path in the script.
 
 ## Next
