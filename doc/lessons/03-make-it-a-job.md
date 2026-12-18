@@ -120,7 +120,7 @@ are declared, and writes samples such as these. Note that the outputs aren't
 the enum as it is: the first keeps only three values, and the second adds
 one:
 
-```json
+```
 {
   "instruction": "Declare a FOAM enum for the categories of an ingredient, such as fish, dairy and eggs.",
   "input": "",
@@ -136,7 +136,7 @@ one:
 }
 ```
 
-```json
+```
 {
   "instruction": "Add a VEGETABLE category to this enum.",
   "input": "foam.ENUM({
