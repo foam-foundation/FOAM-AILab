@@ -6,6 +6,7 @@ Each lesson links here instead of repeating them.
 ## Browser
 
 - **Not seeing your change? Hard reload.** <kbd>Cmd</kbd>+<kbd>Shift</kbd>+<kbd>R</kbd> on a Mac, <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>R</kbd> on Windows and Linux. The browser keeps copies of the app's files, and a normal reload may still show the old ones. Do it after every build.
+- **Find a row in a table quickly.** Click the search box above the table and choose **Full-Text Search**. That puts `TEXT:` in the box; type part of what you're looking for after it, such as `crawl`, and the table shows only the rows that match (lesson 3).
 
 ## Building
 

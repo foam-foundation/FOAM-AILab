@@ -512,6 +512,13 @@ p({
 })
 ```
 
+The `serviceScript` is BeanShell, like the scripts in
+[lesson 2](02-crawl-the-sources.md#three-languages), so it reads as Java:
+`new foam.mlang.order.Comparator[] { ... }` is a Java array, here with one
+sort order in it. See the
+[BeanShell manual](https://beanshell.github.io/v2/manual/bshmanual2.html) for
+more.
+
 How it works:
 
 - **You submit a job by putting it into `jobDAO`.** That's an ordinary `put`, as with any DAO. `setGuid(true)` gives the job an id, and the `put` returns at once; the work hasn't started yet.
@@ -599,39 +606,6 @@ running job can be **suspended** between two files. A dry run doesn't need
 them, since it takes seconds and costs nothing. You'll use both in lesson 4,
 when the calls are real and a run takes hours.
 
-### The Jobs screen
-
-foam3 gives `jobDAO` a screen of its own, **ML Lab → Jobs**. It's a menu, in
-`foam3/src/foam/core/ai/training/menus.jrl`:
-
-```js
-p({
-  "class": "foam.core.menu.Menu",
-  "id": "ml.jobs",
-  "parent": "ml",
-  "label": "Jobs",
-  "order": 2,
-  "authenticate": true,
-  "handler": {
-    "class": "foam.core.menu.DAOMenu2",
-    "config": {"class": "foam.comics.v2.DAOControllerConfig", "daoKey": "jobDAO"}
-  }
-})
-```
-
-Lesson 0's About menu has a `FlowMenu` handler, which opens a page. This one
-has a `DAOMenu2` handler, which opens the DAO named by `daoKey`: a table of
-its objects, and a page for each one, with no view code of our own. `parent`
-puts the menu under ML Lab, and `order` sets its place there.
-
-The screen runs in the browser and reads `jobDAO` from there, which
-`"serve": true` allows. So each job travels from the server to the browser as
-JSON, with its dataset generator and crawler inside. That's what the client
-companions are for: `FOAMDatasetGenerator.js` for the dataset generator, and
-foam3's `FileCrawler.js` for the crawler. Without them, the browser couldn't
-create those two objects from the JSON, and the job would arrive without its
-delegate.
-
 > 🐒 **Curious?** foam3's
 > [README for jobs](https://github.com/foam-foundation/foam3/blob/development/src/foam/core/job/README.md),
 > in `foam3/src/foam/core/job/README.md`, covers `Job` and `jobDAO` in more
@@ -691,9 +665,9 @@ p({
 
 What the new code does:
 
-- **It creates the dataset generator** and gives it the crawler that `crawl-core` already set up.
+- **It creates the dataset generator** and gives it the `FileCrawler` crawler.
 - **`DRY_RUN` defaults to true,** so the dataset generator builds every call but sends none. Lesson 4 turns it off.
-- **`costLabel` names the run,** after the script that ran `crawl-core`: `currentScript` is the script you pressed **Run** on, so `crawl-small` gives `dataset/crawl-small`. Section 5 records each LLM call of the run under that label.
+- **`costLabel` names the run after the parent script,** the one that triggered `crawl-core`: `currentScript` is that script, so `crawl-small` gives `dataset/crawl-small`. Section 5 records each LLM call of the run under that label.
 - **It submits the job** with a `put` into `jobDAO`, and returns at once.
 
 Rebuild with `-j`, so the new `crawl-core` replaces the old one:
@@ -702,7 +676,15 @@ Rebuild with `-j`, so the new `crawl-core` replaces the old one:
 ./build.sh -Jdemo,vault -jc
 ```
 
-Then run `crawl-small`. Its output is one line:
+Then run `crawl-small`: open **ML Lab → Scripts**, open `crawl-small`, press
+**Run**, and confirm.
+
+> [!TIP]
+> To find a script quickly, click the search box above the table and choose
+> **Full-Text Search**. That puts `TEXT:` in the box; type part of the name
+> after it, such as `crawl`, and the table shows only the scripts that match.
+
+The script's output is one line:
 
 ```
 Job submitted. Watch it in ML Lab → Jobs: when it completes, its Output has the LLM usage of dataset/crawl-small, estimated.
@@ -713,7 +695,8 @@ the newest job is at the top.
 
 ![ML Lab → Jobs, with the crawl-small job, Completed](images/03-jobs.png)
 
-Open it, a `BatchJob`:
+Its **Title** is `BatchJob`, the kind of job `crawl-core` submitted. Click
+the row to see the job's details:
 
 ![The crawl-small job in ML Lab → Jobs, Completed, with a hint in Output](images/03-crawl-small-job.png)
 
@@ -909,13 +892,17 @@ the request as for a real call, and answers with an **estimate** instead:
 - **Input tokens:** a quarter of the request's characters. A common rule of thumb: a token is about four characters of English or code.
 - **Output tokens:** `maxTokens`, the most the reply could be, 2,048 by default. A real reply is usually much shorter, so this is a ceiling.
 
-foam3's providers all do this, so a dry run can't cost money. The tracker
+foam3's built-in provider connectors all do this, so a dry run can't cost money. The tracker
 records these estimates as it does real replies, marked as a dry run.
 
 ### The estimate for all of foam3
 
-Run `crawl-foam3`, wait until its job completes in **ML Lab → Jobs**, and
-open it. **Output** has one line:
+Now for all of foam3. Go back to **ML Lab → Scripts**, open `crawl-foam3`,
+press **Run**, and confirm. The job takes longer than `crawl-small`'s, as it
+works through about 4,000 files. Open **ML Lab → Jobs**: the job's **Progress**
+and **Status Msg** show how far it is, and **Refresh** updates them. Wait
+until its **Status** is `Completed`. Then
+click its row to see the job's details. **Output** has one line:
 
 ```
 LLM usage of dataset/crawl-foam3 during this job (dry run, estimate): 7,891 calls, 6,211,037 input tokens, 0 cache read, 0 cache write, at most 16,160,768 output tokens.
@@ -947,18 +934,24 @@ pricing page.
 - **Output, at most:** 16.16 × $5 = $80.80.
 - **In all, at most about $87.**
 
-The output figure is the ceiling. Three short samples per chunk need far
+The output figure is the ceiling. The prompt asks for up to three samples
+per chunk, the default of `samplesPerChunk`, and three short samples need far
 fewer than 2,048 tokens, so the real cost is lower, and lesson 4 shows how
 much. With [Ollama](https://ollama.com), which runs on your own machine,
 the calls cost nothing but time.
 
 ### Where the input goes
 
-About 800 input tokens per call, but the chunk isn't all of it: the system
-prompt from `buildSystemPrompt` is sent with every call, the same text each
-time. It's roughly a quarter of the input.
+Earlier, we said the input comes to about 800 tokens per call, prompt and
+chunk together: 6,211,037 tokens for 7,891 calls is 787 with the following tokens split approximation:
 
-Repeated text like this is what a provider's **prompt cache** is for: when
+- **The system prompt** from `buildSystemPrompt`: about 200 tokens, about 780 characters at four characters per token. It's the same text in every call, apart from the category.
+- **The request around it:** the model's name, the settings, and the line that names the chunk's category and file: about 50 tokens.
+- **The chunk itself:** the rest, about 550 tokens, some 2,200 characters.
+
+So the system prompt's 200 tokens are a quarter of a call's 800 input tokens.
+
+Text repeated in every call, like the system prompt, is what a provider's **prompt cache** is for: when
 the start of a request matches a recent one, the provider can read it from
 its cache, and charges much less for those tokens. Whether it does depends
 on the provider and the request. Some cache only the parts a request marks
