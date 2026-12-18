@@ -673,7 +673,7 @@ No LLM usage of dataset/crawl-small recorded. To track it, add CostTrackingLLMSe
 ```
 
 Scroll up, and you'll find the dataset generator's settings inside the job, among
-them **Dry Run**, **Cost Label** and **Started At**: the job travelled to the
+them **Dry Run** and **Cost Label**: the job travelled to the
 browser with its delegate.
 
 The job did its work: it cut all 11 files into chunks, and sent each chunk to
@@ -785,8 +785,9 @@ llmService = LoggingLLMService → CostTrackingLLMService → PMLLMService → C
 ### Where the calls are recorded: `llmCostDAO`
 
 The tracker doesn't keep the numbers to itself. For each call, it puts one
-`LLMCost` record into a DAO, `llmCostDAO`: the call's label, the model,
-whether it was a dry run, and its tokens. The tokens are kept as four counts, because
+`LLMCost` record into a DAO, `llmCostDAO`: the call's label, its session id
+(for a dataset job's calls, the job's id), the model, whether it was a dry
+run, and its tokens. The tokens are kept as four counts, because
 providers charge them at different rates: new input, input read from the
 provider's prompt cache, input written to it, and output. Section 6 says more
 about the cache.
@@ -828,8 +829,8 @@ What each setting does:
 ### What the records give you
 
 - **A row for every LLM call** the app makes through `llmService`, from the dataset generator or anything else: when it was made, its label, the model, and its tokens. For a dry run, it's the model the estimate is for, shown as `dry run: ` and the model. In **ML Lab → LLM Costs**, **Filters** narrows the table to one label, and **Export** saves the rows, for example for a spreadsheet.
-- **A summary in the job's output.** When a dataset job completes, it adds up the calls with its label made while it ran, and writes the sums to its **Output**.
-- **Labels you choose.** The label is how you tell work apart, so give each kind of work its own: `crawl-core` uses `dataset/` and the script's name. If two jobs with the same label ran at the same time, each job's sums would include the other's calls. One run of a script at a time, as in this series, keeps them apart.
+- **A summary in the job's output.** When a dataset job completes, it adds up its own calls, the ones with its id as their session id, and writes the sums to its **Output**.
+- **Labels you choose.** The label is how you tell work apart in the table, so give each kind of work its own: `crawl-core` uses `dataset/` and the script's name.
 
 ### Run it again
 
@@ -837,7 +838,7 @@ Rebuild with `-j`, so the new `llmService` entry is loaded, and run
 `crawl-small` again. This time, the job's **Output** has the numbers:
 
 ```
-LLM usage of dataset/crawl-small during this job (dry run, estimate): 156 calls, 110,747 input tokens, 0 cache read, 0 cache write, at most 319,488 output tokens.
+LLM usage of dataset/crawl-small during this job (dry run, estimate): 156 calls, 111,244 input tokens, 0 cache read, 0 cache write, at most 319,488 output tokens.
 ```
 
 Open **ML Lab → LLM Costs**: one row per call, newest at the top, 156 for
@@ -958,7 +959,7 @@ Rebuild with `-j`, run `crawl-recipes`, and check its job's output. Its
 **Status Msg** ends with `(22 / 22)`, and **Output** has one line:
 
 ```
-LLM usage of dataset/crawl-recipes during this job (dry run, estimate): 27 calls, 26,820 input tokens, 0 cache read, 0 cache write, at most 55,296 output tokens.
+LLM usage of dataset/crawl-recipes during this job (dry run, estimate): 27 calls, 26,910 input tokens, 0 cache read, 0 cache write, at most 55,296 output tokens.
 ```
 
 22 files and 27 calls: a small app next to foam3's thousands, and cheap to
