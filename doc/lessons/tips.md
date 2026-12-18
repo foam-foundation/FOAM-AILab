@@ -6,6 +6,7 @@ Each lesson links here instead of repeating them.
 ## Browser
 
 - **Not seeing your change? Hard reload.** <kbd>Cmd</kbd>+<kbd>Shift</kbd>+<kbd>R</kbd> on a Mac, <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>R</kbd> on Windows and Linux. The browser keeps copies of the app's files, and a normal reload may still show the old ones. Do it after every build.
+- **Find a row in a table quickly.** Click the search box above the table and choose **Full-Text Search**. That puts `TEXT:` in the box; type part of what you're looking for after it, such as `crawl`, and the table shows only the rows that match (lesson 3).
 
 ## Building
 
@@ -57,6 +58,24 @@ starting the server.
 To turn a feature on for good, set it in the root `pom.js` with `setFlags`
 instead (lesson 0). Write flag lists without spaces, or the build fails with
 `foam: malformed flags`.
+
+### A handwritten Java class with a client companion
+
+A handwritten `.java` class that also has a client companion, such as
+`FOAMDatasetGenerator` (lesson 3), is listed twice in its `pom.js`:
+
+```js
+files: [
+  { name: 'FOAMDatasetGenerator', flags: 'js' }
+],
+javaFiles: [
+  { name: 'FOAMDatasetGenerator' }
+]
+```
+
+Give the companion `flags: 'js'` only. With `js|java`, the build also
+generates a `FOAMDatasetGenerator.java` from the companion, which clashes
+with your handwritten one, and the build fails.
 
 ## Tests and debugging
 
@@ -110,6 +129,24 @@ step through JavaScript in the browser.
 
 foam3's [Debugging guide](https://github.com/foam-foundation/foam3/blob/development/doc/guides/Debugging.md#java-debugging)
 has the exact setup for VS Code and IntelliJ IDEA.
+
+## DAOs
+
+### Changing a stored object
+
+Treat the objects a DAO returns as immutable. To update one, find it, clone
+it, change the clone, and put it back (lesson 3):
+
+```java
+Job job = (Job) jobDAO.find(id);   // the current version, with others' changes
+job = (Job) job.fclone();          // what find returns is frozen: clone it first
+job.setStatusMsg("halfway");
+jobDAO.put(job);
+```
+
+- **Find first, by its primary key,** usually `id`, rather than putting back an object you kept from earlier: someone may have changed the stored one since, and your `put` would undo their change.
+- **In Java, skipping `fclone()` fails:** the setter throws, because the object is frozen.
+- **In JavaScript, it doesn't fail, which is worse:** a browser DAO can hand back the very object it stores, so a setter changes it with no `put` and no update event. Clone it with `clone()` first.
 
 ## Markdown flows
 

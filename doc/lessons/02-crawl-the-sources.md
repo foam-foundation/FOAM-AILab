@@ -87,7 +87,7 @@ way.
 
 The built-in crawler is the first stage of our ML pipeline. The later stages work
 through the list it builds: in lesson 3 a job goes through it file by file,
-and in lesson 4 the generator reads each file and sends it to an LLM.
+turning each file into LLM calls, and in lesson 4 those calls are made.
 
 ## 2. Crawlers in FOAM
 
@@ -575,7 +575,7 @@ p({
     import foam.core.ai.dataset.FileCrawler;
 
     if ( SOURCE_PATHS == void )
-      throw new RuntimeException("crawl-core needs SOURCE_PATHS, the folders to crawl, so it can't run on its own. Run crawl-small instead, or another crawl-* script that sets SOURCE_PATHS and then runs crawl-core.");
+      throw new RuntimeException("crawl-core needs SOURCE_PATHS, the folders to crawl, so it cannot run on its own. Run crawl-small instead, or another crawl-* script that sets SOURCE_PATHS and then runs crawl-core.");
 
     // A default for every setting the calling script left out.
     if ( FILE_EXTENSIONS == void ) FILE_EXTENSIONS = new String[] { ".js", ".java", ".md" };
@@ -675,8 +675,8 @@ the crawl works is made in one place.
 
 That matters right away. Today `crawl-core` is the simplest thing that works:
 it crawls directly, in one go, and prints. For 11 files, that's fine. In
-lesson 3 it won't be: `crawl-core` will start a job instead, which can pause,
-resume and show its progress. Only `crawl-core` changes; `crawl-small`, and
+lesson 3 it won't be: `crawl-core` will start a job instead, which runs in
+the background and shows its progress. Only `crawl-core` changes; `crawl-small`, and
 any other `crawl-*` script you write, stays exactly as it is.
 
 The series works this way throughout: start with the simplest version that
@@ -717,7 +717,7 @@ Now run `crawl-core` on its own. It stops with an error, and the first line
 of the output explains why:
 
 ```
-java.lang.RuntimeException: crawl-core needs SOURCE_PATHS, the folders to crawl, so it can't run on its own. ...
+java.lang.RuntimeException: crawl-core needs SOURCE_PATHS, the folders to crawl, so it cannot run on its own. ...
 ```
 
 The lines below it are the stack trace, where the error happened; the first
@@ -828,7 +828,9 @@ the list and calling the LLM for each file:
 - **You can't see where it is.** The output appears only when the script ends.
 
 FOAM has jobs for exactly this kind of work. In lesson 3, `crawl-core` will
-start a job instead of crawling directly, with checkpoints, pause and resume.
+start a job instead of crawling directly, and find out what the LLM calls will
+cost before any are made. Pause, resume and checkpoints follow in lesson 4,
+where the calls are real.
 The `crawl-*` scripts stay as they are, and a new one adds a second source,
 FOAM-Recipes.
 
@@ -853,5 +855,6 @@ See also the [Tips](tips.md) page.
 
 ## Next
 
-[Lesson 3: Make it a job](README.md#roadmap): run the crawl in the
-background, with pause, resume and checkpoints.
+[Lesson 3: Make it a job, and know the cost](README.md#roadmap): run the
+crawl as a background job, and find out what the LLM calls will cost before
+spending anything.

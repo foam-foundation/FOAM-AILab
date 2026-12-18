@@ -11,6 +11,10 @@ foam.POM({
     { name: 'test/pom',                 flags: 'test' }
   ],
   files: [
-    { name: 'AILab',                  flags: 'js|java' }
+    { name: 'AILab',                  flags: 'js|java' },
+    { name: 'FOAMDatasetGenerator',   flags: 'js' }
+  ],
+  javaFiles: [
+    { name: 'FOAMDatasetGenerator' }
   ]
 });

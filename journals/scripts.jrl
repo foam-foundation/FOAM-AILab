@@ -5,17 +5,21 @@
 p({
   "class": "foam.core.script.Script",
   "id": "crawl-core",
-  "description": "Shared crawl code: a default for every setting, then the crawler and its counts. The crawl-* scripts set their values and run this one. Don't run it on its own.",
+  "description": "Shared crawl code: a default for every setting, then the crawler, and a job that runs the generator over the files it finds. The crawl-* scripts set their values and run this one. Don't run it on its own.",
   "code": """
+    import com.foamdev.ailab.FOAMDatasetGenerator;
     import foam.core.ai.dataset.FileCrawler;
+    import foam.core.job.BatchJob;
+    import foam.dao.DAO;
 
     if ( SOURCE_PATHS == void )
-      throw new RuntimeException("crawl-core needs SOURCE_PATHS, the folders to crawl, so it can't run on its own. Run crawl-small instead, or another crawl-* script that sets SOURCE_PATHS and then runs crawl-core.");
+      throw new RuntimeException("crawl-core needs SOURCE_PATHS, the folders to crawl, so it cannot run on its own. Run crawl-small instead, or another crawl-* script that sets SOURCE_PATHS and then runs crawl-core.");
 
     // A default for every setting the calling script left out.
     if ( FILE_EXTENSIONS == void ) FILE_EXTENSIONS = new String[] { ".js", ".java", ".md" };
     if ( MAX_FILE_SIZE   == void ) MAX_FILE_SIZE   = 0L; // bytes; 0 = no limit
     if ( MAX_FILES       == void ) MAX_FILES       = 0;  // 0 = no limit
+    if ( DRY_RUN         == void ) DRY_RUN         = true; // true = estimate the cost, call no LLM
 
     FileCrawler crawler = new FileCrawler(x);
     crawler.setSourcePaths(SOURCE_PATHS);
@@ -23,18 +27,19 @@ p({
     crawler.setMaxFileSize(MAX_FILE_SIZE);
     crawler.setMaxFiles(MAX_FILES);
 
-    List items = crawler.collect(x);
+    // The generator turns each file into chunks and prompts; a job runs it in the background.
+    // costLabel is the label the LLM calls of this run are recorded under, after the calling script.
+    FOAMDatasetGenerator generator = new FOAMDatasetGenerator(x);
+    generator.setCrawler(crawler);
+    generator.setDryRun(DRY_RUN);
+    generator.setCostLabel("dataset/" + currentScript.getId());
 
-    // Count the files per extension.
-    Map counts = new TreeMap();
-    for ( String item : items ) {
-      String ext   = item.substring(item.lastIndexOf('.'));
-      Integer seen = counts.get(ext);
-      counts.put(ext, seen == null ? 1 : seen + 1);
-    }
+    BatchJob job = new BatchJob(x);
+    job.setDelegate(generator);
+    ((DAO) x.get("jobDAO")).put(job);
 
-    print(items.size() + " files");
-    for ( String ext : counts.keySet() ) print("  " + ext + ": " + counts.get(ext));
+    print("Job submitted. Watch it in ML Lab → Jobs: when it completes, its Output has the LLM usage of " +
+      generator.getCostLabel() + ( DRY_RUN ? ", estimated." : "." ));
   """
 })
 
@@ -56,6 +61,17 @@ p({
   "code": """
     String[] SOURCE_PATHS = new String[] { "foam3/src", "foam3/doc" };
     long MAX_FILE_SIZE = 100000L; // 100 KB
+
+    runScript("crawl-core");
+  """
+})
+
+p({
+  "class": "foam.core.script.Script",
+  "id": "crawl-recipes",
+  "description": "The FOAM-Recipes app (../FOAM-Recipes/src), cloned next to this one.",
+  "code": """
+    String[] SOURCE_PATHS = new String[] { "../FOAM-Recipes/src" };
 
     runScript("crawl-core");
   """
