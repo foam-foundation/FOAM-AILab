@@ -13,8 +13,9 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * Turns FOAM source into training samples. A .js file is cut into one chunk
- * per definition; every other file into chunks of up to maxChunkSize
+ * Turns FOAM source into training samples. A doc is cut into sections that
+ * hold text and the code it explains (DocChunkParser); a .js file into one
+ * chunk per definition; every other file into chunks of up to maxChunkSize
  * characters, at paragraph breaks.
  */
 public class FOAMDatasetGenerator extends AbstractDatasetGenerator {
@@ -41,12 +42,13 @@ public class FOAMDatasetGenerator extends AbstractDatasetGenerator {
     }
   }
 
-  /** Cuts JavaScript files per definition, and everything else by size, for now. */
+  /** Cuts docs into text with its code, JavaScript files per definition, and everything else by size, for now. */
   @Override
   public String[] chunk(String content, String item) {
     switch ( categoryOf(item) ) {
-      case "js": return chunkModels_(content);
-      default:   return chunkBySize_(content);
+      case "markdown": return new DocChunkParser(getMaxChunkSize()).parse(content);
+      case "js":       return chunkModels_(content);
+      default:         return chunkBySize_(content);
     }
   }
 

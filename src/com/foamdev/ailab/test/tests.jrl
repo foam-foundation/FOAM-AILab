@@ -1,1 +1,2 @@
 p({"class":"com.foamdev.ailab.test.AILabTest","id":"AILabTest","description":"AILab Id tests"})
+p({"class":"com.foamdev.ailab.test.DocChunkParserTest","id":"DocChunkParserTest","description":"A doc gives one chunk per section with code: its heading path, then its text and code in order; doc tags are gone, and an over-size section is cut between a code block and the text after it"})

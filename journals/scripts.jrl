@@ -20,6 +20,7 @@ p({
     if ( MAX_FILE_SIZE   == void ) MAX_FILE_SIZE   = 0L; // bytes; 0 = no limit
     if ( MAX_FILES       == void ) MAX_FILES       = 0;  // 0 = no limit
     if ( DRY_RUN         == void ) DRY_RUN         = true; // true = estimate the cost, call no LLM
+    if ( TRACE           == void ) TRACE           = false; // true = log each call's prompts and response
 
     FileCrawler crawler = new FileCrawler(x);
     crawler.setSourcePaths(SOURCE_PATHS);
@@ -32,6 +33,7 @@ p({
     FOAMDatasetGenerator generator = new FOAMDatasetGenerator(x);
     generator.setCrawler(crawler);
     generator.setDryRun(DRY_RUN);
+    generator.setTrace(TRACE);
     generator.setCostLabel("dataset/" + currentScript.getId());
 
     BatchJob job = new BatchJob(x);
@@ -72,6 +74,20 @@ p({
   "description": "The FOAM-Recipes app (../FOAM-Recipes/src), cloned next to this one.",
   "code": """
     String[] SOURCE_PATHS = new String[] { "../FOAM-Recipes/src" };
+
+    runScript("crawl-core");
+  """
+})
+
+p({
+  "class": "foam.core.script.Script",
+  "id": "try-ollama",
+  "description": "Temporary, for lesson 4: one real call per chunk of one FOAM by Example file.",
+  "code": """
+    String[] SOURCE_PATHS = new String[] { "foam3/doc/fbe" };
+    boolean DRY_RUN = false;
+    boolean TRACE = true;
+    int MAX_FILES = 1;
 
     runScript("crawl-core");
   """

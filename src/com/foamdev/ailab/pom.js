@@ -15,6 +15,7 @@ foam.POM({
     { name: 'FOAMDatasetGenerator',   flags: 'js' }
   ],
   javaFiles: [
+    { name: 'DocChunkParser' },
     { name: 'FOAMDatasetGenerator' }
   ]
 });

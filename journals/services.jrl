@@ -20,12 +20,14 @@ p({
 p({
   "class": "foam.core.boot.CSpec",
   "name": "llmService",
-  "description": "foam3's llmService, with CostTrackingLLMService added to the stack: it records the tokens of each call in llmCostDAO (ML Lab → LLM Costs), labelled by the request's agentName, the generator's costLabel.",
+  "description": "foam3's llmService, with CostTrackingLLMService added to the stack: it records the tokens of each call in llmCostDAO (ML Lab → LLM Costs), labelled by the request's agentName, the generator's costLabel. The provider connector is Ollama, running qwen2.5-coder:7b on this machine.",
   "serviceScript": """
     return new foam.core.ai.llm.LoggingLLMService.Builder(x)
       .setDelegate(new foam.core.ai.llm.CostTrackingLLMService.Builder(x)
         .setDelegate(new foam.core.ai.llm.PMLLMService.Builder(x)
-          .setDelegate(new foam.core.ai.llm.provider.ClaudeLLMService.Builder(x).build())
+          .setDelegate(new foam.core.ai.llm.provider.OllamaLLMService.Builder(x)
+            .setDefaultModel("qwen2.5-coder:7b")
+            .build())
           .build())
         .build())
       .build();

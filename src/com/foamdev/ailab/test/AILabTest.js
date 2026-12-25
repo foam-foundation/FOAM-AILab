@@ -13,8 +13,7 @@ foam.CLASS({
   javaImports: [
     'com.foamdev.ailab.*',
     'foam.dao.DAO',
-    'foam.lang.X',
-    'foam.util.SafetyUtil'
+    'foam.lang.X'
   ],
 
   methods: [
@@ -22,9 +21,9 @@ foam.CLASS({
       name: 'runTest',
       javaCode: `
         var aILab = new AILab();
-        test ( SafetyUtil.isEmpty(aILab.getId()), "ID empty before create");
+        test ( aILab.getId() == 0, "ID empty before create");
         aILab = (AILab) ((DAO) x.get("aILabDAO")).put(aILab);
-        test ( ! SafetyUtil.isEmpty(aILab.getId()), "ID set after create");
+        test ( aILab.getId() != 0, "ID set after create");
       `
     }
   ]

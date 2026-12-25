@@ -8,6 +8,7 @@
 foam.POM({
   name:'test',
   files: [
-    { name: 'AILabTest',              flags: 'js|java' }
+    { name: 'AILabTest',              flags: 'js|java' },
+    { name: 'DocChunkParserTest',     flags: 'js|java' }
   ]
 });
