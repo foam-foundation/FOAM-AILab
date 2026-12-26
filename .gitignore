@@ -8,3 +8,4 @@ pom.xml
 memory/
 local/
 .claude/
+.vscode/

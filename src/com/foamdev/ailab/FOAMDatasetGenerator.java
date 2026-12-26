@@ -46,7 +46,7 @@ public class FOAMDatasetGenerator extends AbstractDatasetGenerator {
   @Override
   public String[] chunk(String content, String item) {
     switch ( categoryOf(item) ) {
-      case "markdown": return new DocChunkParser(getMaxChunkSize()).parse(content);
+      case "markdown": return new DocChunkParser().parse(content);
       case "js":       return chunkModels_(content);
       default:         return chunkBySize_(content);
     }
