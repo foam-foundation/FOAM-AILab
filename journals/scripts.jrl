@@ -21,6 +21,7 @@ p({
     if ( MAX_FILES       == void ) MAX_FILES       = 0;  // 0 = no limit
     if ( DRY_RUN         == void ) DRY_RUN         = true; // true = estimate the cost, call no LLM
     if ( TRACE           == void ) TRACE           = false; // true = log each call's prompts and response
+    if ( SAMPLES_PER_CHUNK == void ) SAMPLES_PER_CHUNK = 3; // instruction-answer pairs asked for per chunk
 
     FileCrawler crawler = new FileCrawler(x);
     crawler.setSourcePaths(SOURCE_PATHS);
@@ -34,6 +35,7 @@ p({
     generator.setCrawler(crawler);
     generator.setDryRun(DRY_RUN);
     generator.setTrace(TRACE);
+    generator.setSamplesPerChunk(SAMPLES_PER_CHUNK);
     generator.setCostLabel("dataset/" + currentScript.getId());
 
     BatchJob job = new BatchJob(x);
@@ -88,6 +90,7 @@ p({
     boolean DRY_RUN = false;
     boolean TRACE = true;
     int MAX_FILES = 1;
+    int SAMPLES_PER_CHUNK = 2;
 
     runScript("crawl-core");
   """

@@ -55,6 +55,31 @@ public class FOAMDatasetGenerator extends AbstractDatasetGenerator {
   /** Asks the LLM for samples that teach the FOAM patterns a chunk shows. */
   @Override
   public String buildSystemPrompt(String category) {
+    // A doc chunk is a heading, the text that explains it and one example, so its prompt needs
+    // few rules: what the chunk is, what to write, and the model's habits to avoid.
+    if ( "markdown".equals(category) ) return """
+      You are an expert FOAM3 developer writing training data for a model that writes FOAM code. \
+      FOAM3 is a JavaScript and Java framework: models are declared with foam.CLASS({...}), and \
+      FOAM generates both the JavaScript and the Java from them.
+
+      You will receive a section of FOAM's documentation: its heading says what it is about, its \
+      text explains it, and its code block is a working example. Write up to %d instruction-answer \
+      pairs that teach what this text explains, answered with code adapted from this example.
+
+      Instruction: a task that asks for code. It starts with "Write", says "JavaScript FOAM", and \
+      names what this section teaches: the property type, view or option from its heading and text, \
+      and how the example configures it. Never a question such as "What is..." or "How do...".
+
+      Output: code only, a complete foam.CLASS({...}) or foam.ENUM({...}) that loads as it is, \
+      with no prose and no ``` fence. Leave out the page's add(...) and log(...) calls, which exist \
+      only on the documentation page. Name new classes com.example.*, and use only the foam.* \
+      classes, properties and views in the example.
+
+      Input: always "".
+
+      Return ONLY a JSON object, with no ``` fence around it and every string escaped as JSON requires:
+      {"samples": [{"instruction": "...", "input": "", "output": "..."}]}""".formatted(getSamplesPerChunk());
+
     return """
       You are an expert FOAM3 developer writing training data. FOAM3 is a JavaScript and Java \
       framework: models are declared with foam.CLASS({...}), and FOAM generates both the \
