@@ -1,2 +1,3 @@
 p({"class":"com.foamdev.ailab.test.AILabTest","id":"AILabTest","description":"AILab Id tests"})
 p({"class":"com.foamdev.ailab.test.DocChunkParserTest","id":"DocChunkParserTest","description":"A doc gives one chunk per section with code: its heading path, then its text and code in order; doc tags are gone, and an over-size section is cut between a code block and the text after it"})
+p({"class":"com.foamdev.ailab.test.ModelChunkParserTest","id":"ModelChunkParserTest","description":"A model that fits is one chunk, as written; a bigger one gives one chunk per member with the model's header; refinements, scripts, FOAM internals, tests and machinery members give none"})

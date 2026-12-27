@@ -83,6 +83,21 @@ p({
 
 p({
   "class": "foam.core.script.Script",
+  "id": "try-models",
+  "description": "Temporary, for lesson 4: one real call per chunk of the models in one foam3 folder.",
+  "code": """
+    String[] SOURCE_PATHS = new String[] { "foam3/src/foam/core/ai/dataset" };
+    String[] FILE_EXTENSIONS = new String[] { ".js" };
+    boolean DRY_RUN = false;
+    boolean TRACE = true;
+    int SAMPLES_PER_CHUNK = 2;
+
+    runScript("crawl-core");
+  """
+})
+
+p({
+  "class": "foam.core.script.Script",
   "id": "try-ollama",
   "description": "Temporary, for lesson 4: one real call per chunk of one FOAM by Example file.",
   "code": """
