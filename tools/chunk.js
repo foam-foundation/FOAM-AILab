@@ -25,12 +25,12 @@
 // This script reuses these loaded specs to create meaningful chunks: each
 // model that fits in --max characters is one chunk, whole, so it shows how
 // its members work together; a bigger model is left out. Each relationship
-// is a chunk.
+// is a chunk. Tests are models too, loaded with the test flag, and are kept.
 //
-// Besides sizing, the script filters out models that will have a chunker of
-// their own, such as tests, and FOAM's internals, which would only confuse a
-// model that is learning how to use FOAM: refinements, FOAM's own packages
-// (foam.lang, foam.parse, ...), and models that extend foam.lang classes.
+// Besides sizing, the script filters out FOAM's internals, which would only
+// confuse a model that is learning how to use FOAM: refinements, FOAM's own
+// packages (foam.lang, foam.parse, ...), and models that extend foam.lang
+// classes.
 //
 // Usage:
 //
@@ -92,6 +92,11 @@ function loadModels_() {
     // script works without it.
     require(path.join(ROOT, 'foam3/src/foam_node.js'));
 
+    // Tests load only under the test flag, as in a test build; set it before
+    // the POM, as setFlags would.
+    foam.flags.test    = true;
+    foam.setFlags.test = true;
+
     // Loads the app's POM, as a build does. It lists foam3's POM first, whose
     // first files define foam.CLASS and the other declaration functions, then
     // every model file of foam3 and the app. Each file is executed, so each
@@ -120,12 +125,10 @@ function loadModels_() {
  * Why a model gives no chunk, or null when it does.
  */
 function skipReason_(type, spec) {
-  if ( spec.source.split(path.sep).includes('test') ) return 'test';
   if ( type === 'RELATIONSHIP' ) return null;
 
   if ( spec.refines ) return 'FOAM refinement';
   if ( spec.extends && spec.extends.startsWith('foam.lang.') ) return 'FOAM extension';
-  if ( spec.name.endsWith('Test') ) return 'test';
 
   const pkg = spec.package || '';
   for ( const p of SKIPPED_PACKAGES ) {

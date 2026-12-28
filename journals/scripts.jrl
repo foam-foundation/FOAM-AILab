@@ -16,7 +16,7 @@ p({
       throw new RuntimeException("crawl-core needs SOURCE_PATHS, the folders to crawl, so it cannot run on its own. Run crawl-small instead, or another crawl-* script that sets SOURCE_PATHS and then runs crawl-core.");
 
     // A default for every setting the calling script left out.
-    if ( FILE_EXTENSIONS == void ) FILE_EXTENSIONS = new String[] { ".js", ".java", ".md" };
+    if ( FILE_EXTENSIONS == void ) FILE_EXTENSIONS = new String[] { ".js", ".md", ".jrl" };
     if ( MAX_FILE_SIZE   == void ) MAX_FILE_SIZE   = 0L; // bytes; 0 = no limit
     if ( MAX_FILES       == void ) MAX_FILES       = 0;  // 0 = no limit
     if ( DRY_RUN         == void ) DRY_RUN         = true; // true = estimate the cost, call no LLM

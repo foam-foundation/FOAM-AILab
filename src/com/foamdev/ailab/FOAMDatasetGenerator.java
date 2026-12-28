@@ -16,9 +16,11 @@ import static java.util.Map.entry;
 
 /**
  * Turns FOAM source into training samples. A doc is cut into code blocks
- * with their heading and text (DocChunkParser); a .js file is already one
- * chunk, written to build/chunks by tools/chunk.js; every other file is cut
- * into chunks of up to maxChunkSize characters, at paragraph breaks.
+ * with their heading and text (DocChunkParser); a .js file, a model or a
+ * test, is already one chunk, written to build/chunks by tools/chunk.js; the
+ * journals an app writes to configure FOAM (services, menus, rules,
+ * cronjobs) give one chunk per record, and a tests.jrl is one chunk. Every
+ * other file gives no chunks.
  */
 public class FOAMDatasetGenerator extends AbstractDatasetGenerator {
 
@@ -28,37 +30,64 @@ public class FOAMDatasetGenerator extends AbstractDatasetGenerator {
   @Override public foam.lang.ClassInfo getClassInfo()    { return foam.lang.ClassInfoImpl.forClass(getClass()); }
   public static foam.lang.ClassInfo    getOwnClassInfo() { return foam.lang.ClassInfoImpl.forClass(FOAMDatasetGenerator.class); }
 
-  /** Determines the category from the file's path and extension. */
+  /** Determines the category from the file's path: its extension, or a journal's file name. */
   @Override
   public String categoryOf(String item) {
-    if ( item.contains("/test/") )    return "test";
-    if ( item.endsWith("flows.jrl") ) return "flow";
+    String file = item.substring(item.lastIndexOf('/') + 1);
+    if ( file.equals("tests.jrl") ) return "tests";
+    if ( item.contains("/test/") || file.endsWith("Test.js") ) return "test";
 
-    int dot = item.lastIndexOf('.');
-    switch ( dot < 0 ? "" : item.substring(dot) ) {
+    switch ( file ) {
+      case "services.jrl": return "services";
+      case "menus.jrl":    return "menus";
+      case "rules.jrl":    return "rules";
+      case "cronjobs.jrl": return "cronjobs";
+    }
+
+    int dot = file.lastIndexOf('.');
+    switch ( dot < 0 ? "" : file.substring(dot) ) {
       case ".js":   return "js";
       case ".java": return "java";
-      case ".jrl":  return "jrl";
+      case ".jrl":  return "journal";
       case ".md":   return "markdown";
       default:      return "mixed";
     }
   }
 
-  /** Cuts docs into code with its text, and everything else by size, for now; a .js file from build/chunks is one chunk. */
+  /**
+   * A doc is cut into code with its text; a .js file from build/chunks, a
+   * model or a test, is one chunk; a services, menus, rules or cronjobs
+   * journal gives one chunk per record; a tests.jrl, whose records are one
+   * line each, is one chunk. Other journals hold data, not patterns: they,
+   * and every other file, give no chunks.
+   */
   @Override
   public String[] chunk(String content, String item) {
     switch ( categoryOf(item) ) {
       case "markdown": return new DocChunkParser().parse(content);
       case "js":       return new String[] { content };
-      // Tests get a parser of their own; until then they give no chunks.
-      case "test":     return new String[0];
-      default:         return chunkBySize_(content);
+      case "test":     return item.endsWith(".js") ? new String[] { content } : new String[0];
+      case "tests":    return new String[] { content };
+      case "services":
+      case "menus":
+      case "rules":
+      case "cronjobs": return records_(content);
+      default:         return new String[0];
     }
+  }
+
+  /** A journal's records, p({...}), one per chunk; r({...}) removes a record, so it is left out. */
+  protected String[] records_(String content) {
+    List<String> records = new ArrayList<>();
+    for ( String part : content.split("(?m)^(?=[pr]\\()") ) {
+      if ( part.startsWith("p(") ) records.add(part.trim());
+    }
+    return records.toArray(new String[0]);
   }
 
   /**
    * The parts every system prompt is built from, by name. {n} is the number
-   * of samples asked for per chunk, {category} the chunk's category.
+   * of samples asked for per chunk.
    */
   protected static final Map<String, String> PROMPT_PARTS = Map.ofEntries(
 
@@ -91,17 +120,48 @@ public class FOAMDatasetGenerator extends AbstractDatasetGenerator {
       Fewer good pairs beat more weak ones; return none if the model shows no FOAM pattern. Never \
       invent methods, properties or FOAM functions that aren't in the source.
       """),
-    entry("chunk cut by size", """
-      You will receive one chunk of real FOAM3 source (category: {category}). Write up to {n} \
-      instruction-answer pairs that teach the FOAM patterns this chunk shows. Fewer good \
-      pairs beat more weak ones; return none if the chunk shows no FOAM pattern.
-
-      Each output is code that answers its instruction. Don't copy the chunk as it is: \
-      keep only what the instruction needs, adapt it to the instruction, or generalize it, \
-      so that each pair teaches one pattern.
-
-      Return ONLY a JSON object, with no markdown around it:
-      {"samples": [{"instruction": "...", "input": "...", "output": "..."}]}
+    entry("test chunk", """
+      You will receive one FOAM test: a model that extends foam.core.test.Test, which runs on the \
+      server, or foam.core.test.JSTest, which runs in the browser. Its runTest method sets up \
+      what it tests and checks each result with test(condition, message): the condition is \
+      expected to be true, and the message says what was checked. A Test's runTest is \
+      javaCode; a JSTest's is code. Write up to {n} instruction-answer pairs that teach how to \
+      test this kind of code, each a short test with only what it needs.
+      """),
+    entry("tests chunk", """
+      You will receive a tests.jrl journal: it registers tests so that they run, one record per \
+      test. A record's class is the test model and its id the test's name, with a description of \
+      what it tests; a test that runs only in the browser is registered with class \
+      foam.core.test.JSTest and source, the test model. Write up to {n} instruction-answer pairs \
+      that teach how to register a test.
+      """),
+    entry("services chunk", """
+      You will receive one CSpec from a services.jrl journal. A CSpec registers a service in the \
+      context under its name: serviceScript, in BeanShell, which reads like Java, builds it on \
+      the server, often a DAO with foam.dao.EasyDAO.Builder, and stays Java in every sample; \
+      serve makes it reachable from the client; authenticate requires a \
+      logged-in user; client is the spec the browser uses to reach it. Write up to {n} \
+      instruction-answer pairs that teach how to declare a service like this one.
+      """),
+    entry("menus chunk", """
+      You will receive one menu from a menus.jrl journal. A foam.core.menu.Menu is an entry in the \
+      app's menu: its id, label and parent, the menu it sits under, and its handler, what it \
+      opens, such as a foam.core.menu.DAOMenu2 with a foam.comics.v2.DAOControllerConfig that \
+      browses the DAO named by daoKey. Write up to {n} instruction-answer pairs that teach how to \
+      add a menu like this one.
+      """),
+    entry("rules chunk", """
+      You will receive one rule from a rules.jrl journal. A foam.core.ruler.Rule runs its action \
+      when an object put to or removed from its DAO (daoKey) matches its predicate; operation says \
+      which operations, after whether it runs before or after the change, and priority its order \
+      among the rules on that DAO. Write up to {n} instruction-answer pairs that teach how to \
+      declare a rule like this one.
+      """),
+    entry("cronjobs chunk", """
+      You will receive one cron job from a cronjobs.jrl journal. A foam.core.cron.Cron is a script \
+      that runs on the server on its schedule, a foam.core.cron.CronSchedule (-1 means every); its \
+      code is BeanShell, which reads like Java. Write up to {n} instruction-answer pairs that \
+      teach how to schedule a job like this one.
       """),
 
     // Words FOAM gives its own meaning, for the categories whose chunks use them.
@@ -146,6 +206,27 @@ public class FOAMDatasetGenerator extends AbstractDatasetGenerator {
 
       Return ONLY a JSON object, with no ``` fence around it and every string escaped as JSON requires:
       {"samples": [{"instruction": "...", "input": "", "output": "..."}]}
+      """),
+
+    // What every sample from a journal record looks like.
+    entry("journal sample rules", """
+      The samples teach developers who build apps with FOAM, not FOAM itself.
+
+      Instruction: a task that asks for a journal record. It starts with "Write a FOAM journal \
+      record" and names what it configures and the FOAM feature it uses, such as a CSpec that \
+      serves a DAO with authentication. Never a question such as "What is..." or "How do...".
+
+      Output: one or more records only, each p({...}) as in a .jrl file, with no prose and no \
+      ``` fence.
+
+      Names: what the record names is made up, in com.example or with a made-up service, menu or \
+      rule id. Every foam.* class it uses keeps its real name: that is FOAM's API, which an app \
+      uses by name.
+
+      Input: always "".
+
+      Return ONLY a JSON object, with no ``` fence around it and every string escaped as JSON requires:
+      {"samples": [{"instruction": "...", "input": "", "output": "..."}]}
       """)
   );
 
@@ -153,33 +234,20 @@ public class FOAMDatasetGenerator extends AbstractDatasetGenerator {
   protected static final Map<String, List<String>> PROMPTS = Map.of(
     "markdown", List.of("intro", "doc chunk", "sample rules"),
     "js",       List.of("intro", "term: action", "term: rule action", "model chunk", "sample rules"),
-    "jrl",      List.of("intro", "term: rule action", "chunk cut by size"),
-    "other",    List.of("intro", "chunk cut by size")
+    "test",     List.of("intro", "test chunk", "sample rules"),
+    "tests",    List.of("intro", "tests chunk", "journal sample rules"),
+    "services", List.of("intro", "services chunk", "journal sample rules"),
+    "menus",    List.of("intro", "menus chunk", "journal sample rules"),
+    "rules",    List.of("intro", "term: rule action", "rules chunk", "journal sample rules"),
+    "cronjobs", List.of("intro", "cronjobs chunk", "journal sample rules")
   );
 
-  /** The category's parts joined, with {n} and {category} filled in. */
+  /** The category's parts joined, with {n} filled in. */
   @Override
   public String buildSystemPrompt(String category) {
-    List<String>  names  = PROMPTS.getOrDefault(category, PROMPTS.get("other"));
+    List<String>  names  = PROMPTS.get(category);
     StringBuilder prompt = new StringBuilder();
     for ( String name : names ) prompt.append(PROMPT_PARTS.get(name)).append("\n");
-    return prompt.toString()
-      .replace("{n}", String.valueOf(getSamplesPerChunk()))
-      .replace("{category}", category);
-  }
-
-  /** Cuts at paragraph breaks into chunks of up to maxChunkSize characters. */
-  protected String[] chunkBySize_(String content) {
-    List<String>  chunks  = new ArrayList<>();
-    StringBuilder current = new StringBuilder();
-    for ( String paragraph : content.split("\\n\\n+") ) {
-      if ( current.length() > 0 && current.length() + paragraph.length() > getMaxChunkSize() ) {
-        chunks.add(current.toString().trim());
-        current.setLength(0);
-      }
-      current.append(paragraph).append("\n\n");
-    }
-    if ( current.length() > 0 ) chunks.add(current.toString().trim());
-    return chunks.toArray(new String[0]);
+    return prompt.toString().replace("{n}", String.valueOf(getSamplesPerChunk()));
   }
 }
