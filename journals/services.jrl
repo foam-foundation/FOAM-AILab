@@ -4,6 +4,7 @@ p({
   "description": "",
   "serve": true,
   "authenticate": true,
+  "authNotes": "The app's starter DAO, created with the app: a placeholder with only a name and a description, no app data. It needs a logged-in user (authenticate), and only the aILab group has service.aILabDAO, so it has no per-object authorizer.",
   "keywords": [ "aILab" ],
   "serviceScript": """
     return new foam.dao.EasyDAO.Builder(x)
