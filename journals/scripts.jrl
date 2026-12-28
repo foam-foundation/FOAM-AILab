@@ -83,8 +83,26 @@ p({
 
 p({
   "class": "foam.core.script.Script",
+  "id": "chunk-models",
+  "description": "Temporary, for lesson 4: cuts the models in one foam3 folder into chunks under build/chunks, with tools/chunk.js in a ShellJob. Run try-models after it.",
+  "code": """
+    import foam.core.job.ShellJob;
+    import foam.dao.DAO;
+
+    // A ShellJob runs a shell command on the server and shows its output in the job's Output.
+    ShellJob job = new ShellJob(x);
+    job.setTitle(currentScript.getId());
+    job.setScript("node tools/chunk.js foam3/src/foam/core/ai/dataset --write");
+    ((DAO) x.get("jobDAO")).put(job);
+
+    print("Job submitted. Watch it in ML Lab → Jobs: its Output shows how many chunks were written.");
+  """
+})
+
+p({
+  "class": "foam.core.script.Script",
   "id": "try-models",
-  "description": "Temporary, for lesson 4: one real call per chunk of the models in one foam3 folder. First run: node tools/chunk.js foam3/src/foam/core/ai/dataset --write",
+  "description": "Temporary, for lesson 4: one real call per chunk of the models in one foam3 folder. Run chunk-models first.",
   "code": """
     String[] SOURCE_PATHS = new String[] { "build/chunks/foam/core/ai/dataset" };
     String[] FILE_EXTENSIONS = new String[] { ".js" };
