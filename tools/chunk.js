@@ -22,17 +22,15 @@
 // to foam.USED. A relationship, however, is created right away, and its spec
 // is added to the list foam.__RELATIONSHIPS__.
 //
-// This script reuses these loaded specs to create meaningful chunks. A model
-// that fits in --max characters is one chunk; a bigger one gives one chunk
-// per property, method, action or listener, shown inside the model's
-// package, name and extends, with the javaImports its Java uses. Each
-// relationship is a chunk.
+// This script reuses these loaded specs to create meaningful chunks: each
+// model that fits in --max characters is one chunk, whole, so it shows how
+// its members work together; a bigger model is left out. Each relationship
+// is a chunk.
 //
 // Besides sizing, the script filters out models that will have a chunker of
 // their own, such as tests, and FOAM's internals, which would only confuse a
 // model that is learning how to use FOAM: refinements, FOAM's own packages
-// (foam.lang, foam.parse, ...), models that extend foam.lang classes, and
-// FOAM machinery members such as installInClass.
+// (foam.lang, foam.parse, ...), and models that extend foam.lang classes.
 //
 // Usage:
 //
@@ -56,16 +54,6 @@ const ROOT = path.resolve(__dirname, '..');
 // Where --write puts the chunks, one file each.
 const OUT  = path.join(ROOT, 'build/chunks');
 
-// A model that fits in --max characters stays whole. A bigger one is split:
-// each member of these lists becomes a chunk of its own.
-const MEMBER_LISTS = [ 'properties', 'methods', 'actions', 'listeners' ];
-
-// The model's keys that every chunk of a split model repeats, so the member
-// is shown inside the model it belongs to: its package, its name, and the
-// class it extends. Only these few, so the member stays the subject of the
-// chunk.
-const HEADER = [ 'package', 'name', 'extends' ];
-
 // Keys foam.CLASS adds to a spec when it registers it: the model's id, the
 // file it came from, the order it was loaded in, and the build flags it was
 // loaded under. They aren't in the model file, so the chunks leave them out.
@@ -77,15 +65,17 @@ const DECLARATION_TYPES = {
   'foam.lang.InterfaceModel': 'INTERFACE'
 };
 
+// A model's keys that hold what it does. A class with none of them, only a
+// header and documentation, such as a JS companion of a Java class, has
+// nothing to teach.
+const CONTENT_KEYS = [
+  'properties', 'methods', 'actions', 'listeners', 'constants', 'topics', 'axioms', 'css', 'javaCode', 'grammars'
+];
+
 // FOAM internals.
 const SKIPPED_PACKAGES = [
   'foam.lang', 'foam.java', 'foam.parse', 'foam.lib.parse', 'foam.lib.json', 'foam.box', 'foam.mlang', 'foam.core.boot'
 ];
-const SKIPPED_MEMBERS = [ 'installInClass', 'installInProto', 'buildJavaClass' ];
-
-// The member keys whose function's arguments are property names: FOAM calls
-// the function again whenever one of those properties changes.
-const REACTIVE_KEYS = [ 'expression', 'isEnabled', 'isAvailable' ];
 
 /**
  * Loads foam3 with foam_node.js, then the app's pom.js, and outputs every
@@ -141,91 +131,32 @@ function skipReason_(type, spec) {
   for ( const p of SKIPPED_PACKAGES ) {
     if ( pkg === p || pkg.startsWith(p + '.') ) return 'FOAM internal';
   }
+  if ( type === 'CLASS' && ! CONTENT_KEYS.some(k => spec[k] && spec[k].length) ) return 'no members';
   return null;
 }
 
 /**
- * A model's chunks: the whole model when it fits, otherwise one per member.
+ * A model or relationship as one chunk, { id, payload }, for example:
+ *   { id: 'foam/core/ai/dataset/AlpacaSample.js',
+ *     payload: "foam.CLASS({ package: 'foam.core.ai.dataset', name: 'AlpacaSample', ... });\n" }
  *
- * A spec's keys for models are properties of foam.lang.Model, such as:
- *   package, name, extends             repeated in every member chunk
- *   properties, methods, actions,
- *   listeners                          each member becomes a chunk of its own
- *   javaImports                        kept only where a member's Java uses them
- *   class                              left out for enums and interfaces
- *   id, source, order, flags           left out: foam.CLASS adds them
- *   documentation, etc.                kept when the model stays whole
- *
- * A spec's keys for relationships are properties of foam.dao.Relationship, such as:
- *   sourceModel, forwardName           make the chunk's id
- *   source, order                      left out: foam.RELATIONSHIP adds them
- *   targetModel, inverseName,
- *   cardinality, etc.                  kept as written; a relationship is always one chunk
- *
- * Returns a list of { id, payload }, for example:
- *   { id: 'foam/core/ai/dataset/AlpacaSample/properties/instruction.js',
- *     payload: "foam.CLASS({ package: 'foam.core.ai.dataset', name: 'AlpacaSample', properties: [ ... ] });\n" }
+ * A spec's keys for models are properties of foam.lang.Model, such as
+ * package, name, extends, properties, methods and documentation. A
+ * relationship's are properties of foam.dao.Relationship, such as
+ * sourceModel, targetModel, forwardName and cardinality. payload_ leaves out
+ * the keys FOAM adds when it registers a spec.
  */
-function chunksOf_(type, spec, max) {
-  // A relationship is always one chunk. Its id is its source model plus its
-  // forwardName, such as foam/core/auth/User/relationships/grants.js: a model
-  // can have many relationships, but only one per forwardName.
+function chunkOf_(type, spec) {
+  // A relationship's id is its source model plus its forwardName, such as
+  // foam/core/auth/User/relationships/grants.js: a model can have many
+  // relationships, but only one per forwardName.
   if ( type === 'RELATIONSHIP' ) {
     const file = path.join(...spec.sourceModel.split('.'), 'relationships', spec.forwardName + '.js');
-    return [ { id: file, payload: payload_(type, spec) } ];
+    return { id: file, payload: payload_(type, spec) };
   }
 
-  // The whole model, such as foam/core/ai/dataset/AlpacaSample.js, is one
-  // chunk when it fits in max characters.
-  const file  = path.join(...(spec.package || '').split('.'), spec.name);
-  const whole = { id: file + '.js', payload: payload_(type, spec) };
-  if ( whole.payload.length <= max ) return [ whole ];
-
-  // Otherwise each member is a chunk, such as
-  // foam/core/ai/dataset/AlpacaSample/properties/instruction.js.
-  const chunks = [];
-  for ( const list of MEMBER_LISTS ) {
-    for ( const member of spec[list] || [] ) {
-      const name = memberName_(member);
-      if ( SKIPPED_MEMBERS.includes(name) ) continue;
-
-      // The member, inside its model's package, name and extends.
-      const part = {};
-      for ( const key of HEADER ) {
-        if ( spec[key] ) part[key] = spec[key];
-      }
-      // Only the javaImports the member's Java uses.
-      const imports = importsOf_(spec, member);
-      if ( imports.length ) part.javaImports = imports;
-
-      // The properties the member uses come along, so the chunk still shows
-      // how they connect, such as an expression that updates when they change.
-      const used = propertiesUsedBy_(spec, member);
-      if ( list === 'properties' ) {
-        part.properties = [ ...used, member ];
-      } else {
-        if ( used.length ) part.properties = used;
-        part[list] = [ member ];
-      }
-
-      chunks.push({ id: path.join(file, list, name + '.js'), payload: payload_(type, part) });
-    }
-  }
-
-  // A big model without member lists, such as a long enum, stays whole.
-  if ( ! chunks.length ) return [ whole ];
-
-  // One more chunk, foam/core/ai/dataset/AlpacaSample/model.js, keeps what
-  // isn't a member, such as the model's documentation, and lists its
-  // properties by class and name; each property's details are in its own
-  // chunk. Its id tells it apart from a whole model, AlpacaSample.js.
-  const model = {};
-  for ( const [ key, value ] of Object.entries(spec) ) {
-    if ( ! MEMBER_LISTS.includes(key) && key !== 'javaImports' ) model[key] = value;
-  }
-  if ( spec.properties && spec.properties.length ) model.properties = spec.properties.map(shortForm_);
-
-  return [ { id: path.join(file, 'model.js'), payload: payload_(type, model) }, ...chunks ];
+  const file = path.join(...(spec.package || '').split('.'), spec.name + '.js');
+  return { id: file, payload: payload_(type, spec) };
 }
 
 /**
@@ -242,103 +173,10 @@ function payload_(type, spec) {
 }
 
 /**
- * Standardizes how we get a member's name.
- * For example, a property has a name key, a method is a function with a name, and an action is an object with a name key.
- * Three special cases have no name key to read: a string, such as 'x' in
- * properties: [ 'x' ], is the name itself; an array, such as [ 'x', 0 ] for a
- * name and its default value, has the name first; and a property with
- * __copyFrom__: 'foam.core.notification.Notification.GROUP_ID' has the name of
- * the property it copies, found as FOAM finds it (foam/lang/EndBoot.js).
- */
-function memberName_(member) {
-  if ( typeof member === 'string' ) return member;
-  if ( Array.isArray(member) )      return member[0];
-  if ( member.name )                return member.name;
-  if ( member.__copyFrom__ ) {
-    const copied = member.__copyFrom__.split('.').reduce((o, key) => o && o[key], globalThis);
-    return copied && copied.name;
-  }
-}
-
-/**
- * The model's own properties a member uses, in the model's order: the
- * arguments of its expression, isEnabled or isAvailable, read with FOAM's
- * foam.Function.argNames, and any this.name in its code. Properties the
- * model inherits are not in its spec, so they stay names in the code.
- * Each is given only its class and name: enough to show the connection,
- * without detail that isn't about this member. Its full spec is a chunk
- * of its own.
- */
-function propertiesUsedBy_(spec, member) {
-  const functions = typeof member === 'function' ? [ member ] :
-    typeof member === 'object' ? Object.values(member).filter(v => typeof v === 'function') :
-    [];
-
-  const names = new Set();
-  if ( typeof member === 'object' ) {
-    for ( const key of REACTIVE_KEYS ) {
-      if ( typeof member[key] === 'function' ) {
-        for ( const arg of foam.Function.argNames(member[key]) ) names.add(arg);
-      }
-    }
-  }
-  // In JavaScript: this.x, self.x, and the slot this.x$.
-  for ( const f of functions ) {
-    for ( const [ , name ] of f.toString().matchAll(/\b(?:this|self)\.([A-Za-z_$][\w$]*?)\$?\b/g) ) names.add(name);
-  }
-
-  // In Java: getX(), setX(...) and clearX().
-  const javaNames = new Set();
-  if ( typeof member === 'object' ) {
-    for ( const [ key, value ] of Object.entries(member) ) {
-      if ( ! /^java[A-Z]/.test(key) || typeof value !== 'string' ) continue;
-      for ( const [ , name ] of value.matchAll(/\b(?:get|set|clear)([A-Z]\w*)\s*\(/g) ) javaNames.add(name);
-    }
-  }
-
-  const self = memberName_(member);
-  return (spec.properties || [])
-    .filter(p => memberName_(p) !== self)
-    .filter(p => names.has(memberName_(p)) || javaNames.has(capitalize_(memberName_(p))))
-    .map(shortForm_);
-}
-
-/**
- * A property as its class and name only, such as { class: 'String', name: 'id' }.
- */
-function shortForm_(property) {
-  const name = memberName_(property);
-  return typeof property === 'object' && property.class ? { class: property.class, name } : { name };
-}
-
-/**
- * x as in Java's getX(); foam.String.capitalize, which fails on a missing name.
- */
-function capitalize_(name) {
-  return typeof name === 'string' ? name.charAt(0).toUpperCase() + name.slice(1) : '';
-}
-
-/**
- * The model's javaImports this member's Java uses: those whose class name is in its javaCode, javaFactory, ...
- */
-function importsOf_(spec, member) {
-  if ( ! spec.javaImports || typeof member !== 'object' ) return [];
-
-  const java = Object.keys(member)
-    .filter(key => /^java[A-Z]/.test(key) && typeof member[key] === 'string')
-    .map(key => member[key])
-    .join('\n');
-
-  return spec.javaImports.filter(i => {
-    const name = i.split('.').pop();
-    return name !== '*' && new RegExp('\\b' + name + '\\b').test(java);
-  });
-}
-
-/**
- * A value as FOAM source: strings in quotes, or backticks when multi-line;
- * functions as written; a FOAM object as the code that makes it, such as
- * foam.pattern.Singleton.create() or foam.u2.ButtonStyle.PRIMARY.
+ * Turns a loaded value back into source code, so each chunk reads like the
+ * model file a developer wrote and still loads as it is. JSON.stringify
+ * wouldn't do: it drops functions and turns FOAM objects and classes into
+ * plain data.
  */
 function print_(value, indent) {
   if ( typeof value === 'string' ) {
@@ -411,17 +249,17 @@ function entry_(key, value, indent) {
  * chunks and skipped models to stderr. Arguments:
  *   <folder>...  folders to chunk, relative to the app's folder
  *   --write      save each chunk as a file under build/chunks, instead of printing it
- *   --max N      the most characters a model can have and stay one chunk; 2000 if not given
+ *   --max N      the most characters a model's chunk can have; a bigger model is left out; 4000 if not given
  * For example:
- *   node tools/chunk.js foam3/src/foam/u2 foam3/src/foam/dao --write --max 3000
+ *   node tools/chunk.js foam3/src/foam/u2 foam3/src/foam/dao --write --max 6000
  */
 function main(args) {
   const write   = args.includes('--write');
   const maxAt   = args.indexOf('--max');
-  const max     = maxAt >= 0 ? Number(args[maxAt + 1]) : 2000;
+  const max     = maxAt >= 0 ? Number(args[maxAt + 1]) : 4000;
   const folders = args.filter((a, i) => ! a.startsWith('--') && args[i - 1] !== '--max');
   if ( ! folders.length ) {
-    console.error('usage: node tools/chunk.js <folder>... [--write] [--max 2000]');
+    console.error('usage: node tools/chunk.js <folder>... [--write] [--max 4000]');
     process.exit(1);
   }
   // Resolves the folders to full paths and formats them into the standard shape.
@@ -444,9 +282,13 @@ function main(args) {
       continue;
     }
 
-    // Cuts the model into chunks: the whole model when it fits in max
-    // characters, otherwise one per member, and adds them all to chunks list.
-    chunks.push(...chunksOf_(type, spec, max));
+    // The whole model is one chunk; a model over max characters is left out.
+    const chunk = chunkOf_(type, spec);
+    if ( type !== 'RELATIONSHIP' && chunk.payload.length > max ) {
+      skipped['over --max'] = (skipped['over --max'] || 0) + 1;
+      continue;
+    }
+    chunks.push(chunk);
   }
 
   // Writes each chunk to a file under build/chunks, or prints it to stdout.

@@ -84,9 +84,9 @@ p({
 p({
   "class": "foam.core.script.Script",
   "id": "try-models",
-  "description": "Temporary, for lesson 4: one real call per chunk of the models in one foam3 folder.",
+  "description": "Temporary, for lesson 4: one real call per chunk of the models in one foam3 folder. First run: node tools/chunk.js foam3/src/foam/core/ai/dataset --write",
   "code": """
-    String[] SOURCE_PATHS = new String[] { "foam3/src/foam/core/ai/dataset" };
+    String[] SOURCE_PATHS = new String[] { "build/chunks/foam/core/ai/dataset" };
     String[] FILE_EXTENSIONS = new String[] { ".js" };
     boolean DRY_RUN = false;
     boolean TRACE = true;
