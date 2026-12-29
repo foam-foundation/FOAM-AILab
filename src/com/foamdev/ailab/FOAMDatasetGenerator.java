@@ -56,7 +56,7 @@ public class FOAMDatasetGenerator extends AbstractDatasetGenerator {
 
   /**
    * A doc is cut into code with its text; a .js file from build/chunks, a
-   * model or a test, is one chunk; a services, menus, rules or cronjobs
+   * model or a test, is one chunk, and one read from the source gives none; a services, menus, rules or cronjobs
    * journal gives one chunk per record; a tests.jrl, whose records are one
    * line each, is one chunk. Other journals hold data, not patterns: they,
    * and every other file, give no chunks.
@@ -65,8 +65,8 @@ public class FOAMDatasetGenerator extends AbstractDatasetGenerator {
   public String[] chunk(String content, String item) {
     switch ( categoryOf(item) ) {
       case "markdown": return new DocChunkParser().parse(content);
-      case "js":       return new String[] { content };
-      case "test":     return item.endsWith(".js") ? new String[] { content } : new String[0];
+      case "js":
+      case "test":     return fromChunks_(item) ? new String[] { content } : new String[0];
       case "tests":    return new String[] { content };
       case "services":
       case "menus":
@@ -74,6 +74,11 @@ public class FOAMDatasetGenerator extends AbstractDatasetGenerator {
       case "cronjobs": return records_(content);
       default:         return new String[0];
     }
+  }
+
+  /** Whether a .js file was written by tools/chunk.js; a model file read from the source is cut there, not here. */
+  protected boolean fromChunks_(String item) {
+    return item.endsWith(".js") && item.contains("build/chunks/");
   }
 
   /** A journal's records, p({...}), one per chunk; r({...}) removes a record, so it is left out. */

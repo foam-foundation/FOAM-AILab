@@ -22,6 +22,7 @@ p({
     if ( DRY_RUN         == void ) DRY_RUN         = true; // true = estimate the cost, call no LLM
     if ( TRACE           == void ) TRACE           = false; // true = log each call's prompts and response
     if ( SAMPLES_PER_CHUNK == void ) SAMPLES_PER_CHUNK = 3; // instruction-answer pairs asked for per chunk
+    if ( MAX_CHUNKS_PER_FILE == void ) MAX_CHUNKS_PER_FILE = 0; // 0 = every chunk; otherwise a random sample of that many per file
 
     FileCrawler crawler = new FileCrawler(x);
     crawler.setSourcePaths(SOURCE_PATHS);
@@ -36,6 +37,7 @@ p({
     generator.setDryRun(DRY_RUN);
     generator.setTrace(TRACE);
     generator.setSamplesPerChunk(SAMPLES_PER_CHUNK);
+    generator.setMaxChunksPerFile(MAX_CHUNKS_PER_FILE);
     generator.setCostLabel("dataset/" + currentScript.getId());
 
     BatchJob job = new BatchJob(x);
@@ -61,9 +63,9 @@ p({
 p({
   "class": "foam.core.script.Script",
   "id": "crawl-foam3",
-  "description": "All of foam3: its source (foam3/src) and its documentation (foam3/doc).",
+  "description": "All of foam3: its models and tests (build/chunks, run chunk-models first), its journals (foam3/src) and its documentation (foam3/doc).",
   "code": """
-    String[] SOURCE_PATHS = new String[] { "foam3/src", "foam3/doc" };
+    String[] SOURCE_PATHS = new String[] { "build/chunks", "foam3/src", "foam3/doc" };
     long MAX_FILE_SIZE = 100000L; // 100 KB
 
     runScript("crawl-core");
@@ -84,7 +86,7 @@ p({
 p({
   "class": "foam.core.script.Script",
   "id": "chunk-models",
-  "description": "Temporary, for lesson 4: cuts the models in one foam3 folder into chunks under build/chunks, with tools/chunk.js in a ShellJob. Run try-models after it.",
+  "description": "Cuts foam3's models and tests into chunks under build/chunks, with tools/chunk.js in a ShellJob. Run it after every build, before a crawl that reads build/chunks.",
   "code": """
     import foam.core.job.ShellJob;
     import foam.dao.DAO;
@@ -92,7 +94,7 @@ p({
     // A ShellJob runs a shell command on the server and shows its output in the job's Output.
     ShellJob job = new ShellJob(x);
     job.setTitle(currentScript.getId());
-    job.setScript("node tools/chunk.js foam3/src/foam/core/ai/dataset --write");
+    job.setScript("node tools/chunk.js foam3/src --write");
     ((DAO) x.get("jobDAO")).put(job);
 
     print("Job submitted. Watch it in ML Lab → Jobs: its Output shows how many chunks were written.");
@@ -101,29 +103,17 @@ p({
 
 p({
   "class": "foam.core.script.Script",
-  "id": "try-models",
-  "description": "Temporary, for lesson 4: one real call per chunk of the models in one foam3 folder. Run chunk-models first.",
+  "id": "generate-local",
+  "description": "A run sized for a local LLM: FOAM by Example (at most 3 chunks per doc) and the dataset models, tests and journals. Run chunk-models first.",
   "code": """
-    String[] SOURCE_PATHS = new String[] { "build/chunks/foam/core/ai/dataset" };
-    String[] FILE_EXTENSIONS = new String[] { ".js" };
+    String[] SOURCE_PATHS = new String[] {
+      "foam3/doc/fbe",                          // FOAM by Example: docs
+      "build/chunks/foam/core/ai/dataset",      // the dataset models and tests, cut by chunk-models
+      "foam3/src/foam/core/ai/dataset"          // their journals: services, menus, rules
+    };
     boolean DRY_RUN = false;
-    boolean TRACE = true;
     int SAMPLES_PER_CHUNK = 2;
-
-    runScript("crawl-core");
-  """
-})
-
-p({
-  "class": "foam.core.script.Script",
-  "id": "try-ollama",
-  "description": "Temporary, for lesson 4: one real call per chunk of one FOAM by Example file.",
-  "code": """
-    String[] SOURCE_PATHS = new String[] { "foam3/doc/fbe" };
-    boolean DRY_RUN = false;
-    boolean TRACE = true;
-    int MAX_FILES = 1;
-    int SAMPLES_PER_CHUNK = 2;
+    int MAX_CHUNKS_PER_FILE = 3;
 
     runScript("crawl-core");
   """
