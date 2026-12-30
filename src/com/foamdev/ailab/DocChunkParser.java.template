@@ -1,0 +1,142 @@
+/**
+ * @license
+ * Copyright 2026 FOAM Foundation and contributors
+ * SPDX-License-Identifier: Apache-2.0
+ * http://www.apache.org/licenses/LICENSE-2.0
+ */
+
+package com.foamdev.ailab;
+
+import foam.lib.parse.*;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Set;
+
+/**
+ * Template for the lesson 4 exercise: copy it over DocChunkParser.java, then
+ * replace each TODO until DocChunkParserTest passes:
+ *
+ *   ./build.sh -W9090 --flags:ml server-tests:DocChunkParserTest
+ *
+ * Cuts a FOAM doc (doc/fbe, doc/guides, doc/tutorials) into chunks, one per
+ * code block: the section's heading, the text before the block, and the
+ * block. A code block is a ``` fence, optionally wrapped in an <example>.
+ * Text after a section's last code block, and sections without code, give
+ * no chunk.
+ */
+public class DocChunkParser {
+
+  /** Code languages that teach FOAM; unlabelled code is mostly JavaScript. */
+  protected static final Set<String> LANGUAGES = Set.of("", "javascript", "js", "java");
+
+  /** A code block: its language, such as javascript or "", and its code. */
+  protected record Code(String language, String text) {}
+
+  /** A code block and the text before it. */
+  protected record Snippet(String text, Code code) {}
+
+  protected final Grammar grammar_ = buildGrammar_();
+
+  /** Returns the doc's chunks, or none when it has no code. */
+  public String[] parse(String doc) {
+    // Every line starts with its newline, the first one too.
+    StringPStream ps = new StringPStream();
+    ps.setString("\n" + doc.replace("\r\n", "\n"));
+
+    PStream result = grammar_.parse(ps, new ParserContextImpl(), "");
+    return result == null ? new String[0] : (String[]) result.value();
+  }
+
+  /** The doc's shape: sections, each a heading, then code blocks with the text before them. */
+  protected Grammar buildGrammar_() {
+    Grammar g = new Grammar();
+
+    // A doc: whatever comes first, then its sections
+    g.addSymbol("START", null); // TODO: the preamble, then any number of sections
+
+    // Whatever comes before the first heading: the flow tag, the table of contents, ...
+    // Ignored: it gives no chunk.
+    g.addSymbol("preamble", null); // TODO: any number of lines
+
+    // Any line that does not start a heading or a code block
+    g.addSymbol("line", null); // TODO: not a heading or a code block, then a line break, then its text
+
+    // ## Title
+    g.addSymbol("heading", null); // TODO: a line break, one # or more, a space, then its text
+
+    // The rest of a line, with each <term> replaced by its word
+    g.addSymbol("text", null); // TODO: as one string, any number of terms or characters other than a line break
+
+    // <term term="X"></term> or <term term="X">X</term>
+    g.addSymbol("term", null); // TODO: <term term=", the word up to ", then anything up to </term>
+
+    // A fence, optionally wrapped in <example ...> and </example>
+    g.addSymbol("code", null); // TODO: an optional example start tag, a fence, an optional example end tag
+
+    // <example id="...">
+    g.addSymbol("exampleStartTag", null); // TODO: a line break and <example, then anything up to >
+
+    // Blank lines, ```language, the code, the closing ```
+    g.addSymbol("fence", null); // TODO: one line break or more, ```, the language, then the code up to ```
+
+    // The rest of the opening line, such as javascript, java or nothing
+    g.addSymbol("language", null); // TODO: anything up to the line break, as one string
+
+    // Blank lines, then </example>
+    g.addSymbol("exampleEndTag", null); // TODO: one line break or more, then </example>
+
+    // A heading, its snippets, then any text after the last one.
+    // The text after the last snippet has no code, so it's ignored.
+    g.addSymbol("section", null); // TODO: a heading, any number of snippets, then any number of lines
+
+    // A code block and the text before it: one chunk, if the code is JavaScript or Java
+    g.addSymbol("snippet", null); // TODO: any number of lines, then a code block
+
+    // Every section's chunks, in one array
+    g.addAction("START", (val, x) -> {
+      // TODO: val holds the preamble and the sections' lists of chunks; return them all as a String[]
+      return null;
+    });
+
+    g.addAction("line", (val, x) -> {
+      // TODO: return the line's text
+      return null;
+    });
+
+    g.addAction("heading", (val, x) -> {
+      // TODO: return the #s, a space and the title, such as "## Basic Class Definition"
+      return null;
+    });
+
+    g.addAction("term", (val, x) -> {
+      // TODO: return the term's word
+      return null;
+    });
+
+    // The fence, without the example tags around it
+    g.addAction("code", (val, x) -> {
+      // TODO: return the fence's Code
+      return null;
+    });
+
+    g.addAction("fence", (val, x) -> {
+      // TODO: return a Code: the language, trimmed and lowercased, and the code, which keeps its indentation
+      return null;
+    });
+
+    // One chunk per snippet whose code teaches FOAM
+    g.addAction("section", (val, x) -> {
+      // TODO: for each Snippet whose language is in LANGUAGES, one chunk: the heading, a blank line,
+      // the text and a blank line if there is any, then the code in a fence; return the List<String>
+      return null;
+    });
+
+    // The text before the code, and the code
+    g.addAction("snippet", (val, x) -> {
+      // TODO: return a Snippet: the lines joined with line breaks and trimmed, and the Code
+      return null;
+    });
+
+    return g;
+  }
+}

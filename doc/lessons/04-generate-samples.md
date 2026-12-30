@@ -315,11 +315,34 @@ regular expressions, FOAM parser combinators are:
 - **Object-oriented:** a grammar is a class, so it can be extended and specialized like any other.
 - **Able to build values:** an action turns what was matched into data, such as a record or a list of chunks, rather than just saying it matched.
 
-#### The combinators
+#### How a parse works
 
 Parser combinators take a little time to master, but they're well worth the
-effort. To learn them, start with FOAM's
-[parser guide](https://github.com/foam-foundation/foam3/blob/development/doc/guides/foam_parsers_doc.md).
+effort. Besides the parsers themselves, three players do the work:
+
+- **The stream, `StringPStream`:** it carries the payload, the text being parsed, through the parse. Every parser that matches returns a new stream, positioned after what it matched and carrying what it matched as its **value**.
+- **The grammar:** a collection of named parsers, called symbols, with actions.
+- **The actions:** after a symbol parses successfully, its action transforms the value it matched into something useful. A symbol that matches the digits `1`, `2` and `3`, for example, can turn them into the number 123.
+
+They work together like this. The text to parse goes into a stream, and the
+grammar starts with `START`, the symbol every grammar starts from. The stream
+applies each named parser to itself. When the parser matches, the result is a
+new stream, further along, carrying the value it matched, and the symbol's
+action, if it has one, transforms that value. When it doesn't match, the
+stream it started from is still there, unchanged, so another parser can be
+tried from the same place. When `START` has matched, its value is the result
+of the parse, built from the values of every symbol below it.
+
+So the parse runs in two directions. It goes down: `START` tries its parsers,
+and they try theirs, along the text. The values come back up: each action
+builds its value from the values of the symbols it's made of. Here it is for a
+small grammar that adds two numbers, such as `12+34`:
+
+![The parse goes down from START to each digit; the values come back up: digits become numbers, and the numbers their sum](images/04-parse-flow-numbers.svg)
+
+Parsers are very useful, and we recommend learning them in detail. Here we
+focus only on what we need for a simple parser that takes the examples out of
+our Markdown docs.
 
 > 💡 **More on parsers:**
 >
@@ -327,108 +350,120 @@ effort. To learn them, start with FOAM's
 > - [The callback system](https://github.com/foam-foundation/foam3/blob/development/doc/guides/foam_parser_callback_system_explained.md) goes deeper into how a parser runs, and into actions.
 > - TODO (Vesna: load the flows and check them before we recommend them): The app has both as interactive documents, flows, next to a third with examples: open **Admin → Data Management → Flow DAO** and search for `pars`. In **Examples Parsers**, you can run the parsers and change them in the page.
 
-We recommend learning them properly, but cutting our docs needs only a small
-subset: the nine parsers below. Each one matches one thing at the start of the
-text, and gives back what it matched, or fails:
+#### The combinators we use
 
-| Parser | Matches | Example, in JavaScript | In Java |
-|---|---|---|---|
-| `literal` | this exact text | `` literal('```') ``: a code fence | `foam.lib.parse.Literal` |
-| `anyChar` | any one character | `anyChar()` | `foam.lib.parse.AnyChar` |
-| `seq` | these parsers, one after another | `seq(literal('\n'), literal('#'))`: a line break, then `#` | `foam.lib.parse.Seq` |
-| `alt` | the first of these that matches | `` alt(literal('#'), literal('```')) ``: a `#` or a fence | `foam.lib.parse.Alt` |
-| `repeat` | this parser, as many times as it matches | `repeat(literal('#'), null, 1)`: one `#` or more | `foam.lib.parse.Repeat` |
-| `optional` | this parser, or nothing | `optional(literal('<example>'))` | `foam.lib.parse.Optional` |
-| `not` | fails if this comes next; on its own it consumes nothing, and with a second parser, it then matches that | `not(literal('\n'), anyChar())`: any one character except a line break | `foam.lib.parse.Not` |
-| `until` | everything up to and including this | `` until(literal('```')) ``: the code, up to its closing fence | `foam.lib.parse.Until` |
-| `str` | what its parser matched, as one string | `str(repeat(anyChar()))` | `foam.lib.parse.Join` |
+FOAM's parsers come in two flavours, Java and JavaScript. Writing one in
+JavaScript has its advantages, but our parser is
+simple, and the dataset generator that calls it runs on the server, in Java,
+so we use the Java version. We compose our grammar from just these nine built-in parsers:
 
-The examples are in JavaScript, where they read most easily. Our doc parser is
-in Java, to keep it simple: the dataset generator runs on the server, in Java,
-and calls the parser directly.
+| Parser | In Java | Matches | Example | The example matches |
+|---|---|---|---|---|
+| `literal` | `foam.lib.parse.Literal` | this exact text | `` literal('```') `` | a code fence |
+| `anyChar` | `foam.lib.parse.AnyChar` | any one character | `anyChar()` | one character, such as `a` or `{` |
+| `seq` | `foam.lib.parse.Seq` | sequence of parsers, each sub-parser has to match | `seq(literal('\n'), literal('#'))` | a line break, then `#` |
+| `alt` | `foam.lib.parse.Alt` | the first of these that matches | `` alt(literal('#'), literal('```')) `` | a `#` or a fence |
+| `repeat` | `foam.lib.parse.Repeat` | this parser, as many times as it matches | `repeat(literal('#'), null, 1)` | one `#` or more |
+| `optional` | `foam.lib.parse.Optional` | this parser, or nothing | `optional(literal('<example>'))` | an `<example>` tag, or nothing |
+| `not` | `foam.lib.parse.Not` | fails if this comes next; on its own it consumes nothing, and with a second parser, it then matches that | `not(literal('\n'), anyChar())` | any one character except a line break |
+| `until` | `foam.lib.parse.Until` | everything up to and including this | `` until(literal('```')) `` | the code, up to its closing fence |
+| `str` | `foam.lib.parse.Join` | a convenience: returns what its parser matched as one string | `str(repeat(anyChar()))` | `repeat` returns the characters it matched as an array, `['a', 'b', 'c']`; `str` combines them into one string, `'abc'` |
 
 > 💡 **Tips:**
 >
-> - A grammar written in JavaScript can run in the browser and, in Node, on the server too. If your server starts Node, as the `chunk-models` job does below, you can write a parser once, in JavaScript, and use it on both sides.
+> - A grammar written in JavaScript can run in the browser and, in Node, on the server too. This way you can write a parser once, in JavaScript, and use it on both sides.
 > - Parsers are a great fit for test-driven development: write the test first, a small input and the output you expect, then build the grammar until the test passes, one symbol at a time.
 
-With these, we build our own **grammar**: parsers of our own, made by combining
-the built-in ones, each with a name that says what it matches in a doc, such
-as `heading`, `code` or `section`. These named parsers are called
-**symbols**, and a symbol uses another by its name, wrapped in `sym`:
-`sym('heading')`. So a grammar reads like a description of the text: a
-section is a heading, then its examples. A symbol can be used before it's
-defined, and even inside itself, which is how a grammar handles nested text.
-
-A symbol can also have an **action**: a function that turns what it matched
-into a value we can use, such as a record or a list of chunks.
-
-TODO: a short overview of the basic structure: the `PStream` (the text and the
-position the parser has reached), the `Grammar` (its symbols), and actions
-(what each symbol's match becomes), and how a parse runs through them.
-
 #### The doc grammar
+
+With the parsers above, we build our own grammar: parsers of our own, made by
+combining the built-in ones, each named after what it matches in a doc, such
+as `heading`, `code` or `section`. In Java, `addSymbol` names a symbol, and
+`g.sym("heading")` uses it from another one. So the
+grammar reads like a description of the doc: a section is a heading, then its
+examples.
 
 Open [`src/com/foamdev/ailab/DocChunkParser.java`](https://github.com/foam-foundation/FOAM-AILab/blob/lesson-04/src/com/foamdev/ailab/DocChunkParser.java),
 which you took from the tag. Its grammar reads top-down, like the doc it
 describes:
 
 ```java
+// A doc: whatever comes first, then its sections
 g.addSymbol("START", new Seq(
   g.sym("preamble"),
   new Repeat(g.sym("section"))));
 
-// A heading, its snippets, then any text after the last one
+// Whatever comes before the first heading: the flow tag, the table of contents, ...
+// Ignored: it gives no chunk.
+g.addSymbol("preamble", new Repeat(g.sym("line")));
+
+// .......... line, heading, text, term, code, exampleStartTag, fence, language,
+// .......... exampleEndTag: the smaller symbols, in the file ..........
+
+// A heading, its snippets, then any text after the last one.
+// The text after the last snippet has no code, so it's ignored.
 g.addSymbol("section", new Seq(
   g.sym("heading"),
   new Repeat(g.sym("snippet")),
   new Repeat(g.sym("line"))));
 
-// A code block and the text before it
+// A code block and the text before it: one chunk, if the code is JavaScript or Java
 g.addSymbol("snippet", new Seq(
   new Repeat(g.sym("line")),
   g.sym("code")));
+
+// .......... then the actions, in the file ..........
 ```
 
 A doc is some lines before the first heading, then sections. A section is a
 heading, its snippets, then whatever text is left. A snippet is some lines of
-text, then a code block. Two details do the rest:
+text, then a code block. The parse and its values run as in the numbers
+example:
 
-- **`line` is any line that isn't a heading or a code block:** `new Not(new Alt(g.sym("heading"), g.sym("code")))` looks ahead without consuming anything. That's how text stops where a heading or a fence starts.
-- **Backtracking comes for free.** Text after a section's last code block first looks like the start of another snippet. When no code follows, that snippet fails, the parser goes back, and the section's final `Repeat(line)` takes the text instead.
+![The doc parse goes down from START to lines and code; the values come back up, each action building on the ones below](images/04-parse-flow.svg)
 
-Each symbol can have an **action** that turns what it matched into a value:
-`fence` gives a `Code` record (the language and the code), `snippet` a
-`Snippet` record (the text and its code), and `section` one chunk per snippet.
+> 💡 **Note:** a symbol can be used before it's defined, and even inside
+> itself. `START` uses `section` before `section` is added, for example. That's
+> what lets a grammar describe nested text, such as a list inside a list.
 
-> 🏋️ **Exercise: write the parser yourself.** You took our parser from the
-> tag, with its test,
-> [`src/com/foamdev/ailab/test/DocChunkParserTest.js`](https://github.com/foam-foundation/FOAM-AILab/blob/lesson-04/src/com/foamdev/ailab/test/DocChunkParserTest.js).
-> Delete `DocChunkParser.java`, keep the test, and write your own. The test
-> gives the parser two short docs and expects their chunks:
->
-> ```java
-> String[] chunks = new DocChunkParser().parse(fbeDoc());
-> expect(chunks.length, 2, "one chunk per example; the sections without code give none");
-> ```
->
-> Write `DocChunkParser` until the test passes, one symbol at a time:
+<details>
+<summary>🏋️ <b>Exercise, optional: write the parser yourself</b></summary>
+
+You took the finished parser from the tag at the beginning of the lesson,
+together with its test,
+[`src/com/foamdev/ailab/test/DocChunkParserTest.js`](https://github.com/foam-foundation/FOAM-AILab/blob/lesson-04/src/com/foamdev/ailab/test/DocChunkParserTest.js).
+The test gives the parser two short docs and expects their chunks. To
+challenge yourself, write the grammar again. The template
+[`src/com/foamdev/ailab/DocChunkParser.java.template`](https://github.com/foam-foundation/FOAM-AILab/blob/lesson-04/src/com/foamdev/ailab/DocChunkParser.java.template)
+has the parser's structure, with every symbol and action named and
+described, and a `TODO` where its code goes. Copy it over the parser:
+
+```bash
+cp src/com/foamdev/ailab/DocChunkParser.java.template src/com/foamdev/ailab/DocChunkParser.java
+```
+
+Then replace the `TODO`s, symbol by symbol, and run the test as you go, with
+the debugger ready, so you can step through the parser when it doesn't pass:
+
+```bash
+./build.sh -W9090 --flags:ml -s -d server-tests:DocChunkParserTest
+```
+
+`-d` compiles with debug information and opens a debug port, 8000, and `-s`
+makes the build wait there, so you can attach your IDE's debugger, as the
+[Debugging guide](https://github.com/foam-foundation/foam3/blob/development/doc/guides/Debugging.md)
+shows. The best place for breakpoints is in the actions.
+
+> 💡 **Tip:** if the debugger shows no variable names, the class was compiled
+> before you added `-d`, without debug information, and the build only
+> recompiles what changed. Delete its compiled classes, and run the command
+> again:
 >
 > ```bash
-> ./build.sh -W9090 --flags:ml server-tests:DocChunkParserTest
+> rm build/classes/com/foamdev/ailab/DocChunkParser*.class
 > ```
->
-> When it doesn't, step through the parser with the test as the driver: add
-> `-s -d`, and the build waits for a debugger on port 8000 before it runs the
-> test. Attach your IDE's debugger, as the
-> [Debugging guide](https://github.com/foam-foundation/foam3/blob/development/doc/guides/Debugging.md)
-> shows, and put a breakpoint in an action.
->
-> If you get stuck, take ours back:
-> `git checkout lesson-04 -- src/com/foamdev/ailab/DocChunkParser.java`.
->
-> TODO: the debugging tips (breakpoints in the generated test in
-> `build/src/java`, recompiling with `-d` for variable names, ...).
+
+</details>
 
 ### Models and tests: let FOAM read FOAM
 

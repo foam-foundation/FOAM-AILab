@@ -46,11 +46,13 @@ public class DocChunkParser {
   protected Grammar buildGrammar_() {
     Grammar g = new Grammar();
 
+    // A doc: whatever comes first, then its sections
     g.addSymbol("START", new Seq(
       g.sym("preamble"),
       new Repeat(g.sym("section"))));
 
     // Whatever comes before the first heading: the flow tag, the table of contents, ...
+    // Ignored: it gives no chunk.
     g.addSymbol("preamble", new Repeat(g.sym("line")));
 
     // Any line that does not start a heading or a code block
@@ -103,13 +105,14 @@ public class DocChunkParser {
       new Repeat(Literal.create("\n"), 1),
       Literal.create("</example>")));
 
-    // A heading, its snippets, then any text after the last one
+    // A heading, its snippets, then any text after the last one.
+    // The text after the last snippet has no code, so it's ignored.
     g.addSymbol("section", new Seq(
       g.sym("heading"),
       new Repeat(g.sym("snippet")),
       new Repeat(g.sym("line"))));
 
-    // A code block and the text before it
+    // A code block and the text before it: one chunk, if the code is JavaScript or Java
     g.addSymbol("snippet", new Seq(
       new Repeat(g.sym("line")),
       g.sym("code")));

@@ -1,0 +1,80 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 470" width="760" height="470" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="14">
+  <defs>
+    <marker id="down" viewBox="0 0 10 10" refX="5" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#2563eb"/>
+    </marker>
+    <marker id="up" viewBox="0 0 10 10" refX="5" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#16a34a"/>
+    </marker>
+  </defs>
+
+  <rect x="0" y="0" width="760" height="470" rx="8" fill="#ffffff"/>
+
+  <!-- Column titles -->
+  <text x="235" y="34" text-anchor="middle" font-weight="600" fill="#1e3a8a">Parsing goes down</text>
+  <text x="235" y="52" text-anchor="middle" font-size="12" fill="#475569">each symbol tries its parsers on the stream</text>
+  <text x="560" y="34" text-anchor="middle" font-weight="600" fill="#14532d">Values come back up</text>
+  <text x="560" y="52" text-anchor="middle" font-size="12" fill="#475569">each action builds on the values below it</text>
+
+  <!-- Down arrow -->
+  <line x1="60" y1="92" x2="60" y2="420" stroke="#2563eb" stroke-width="3" marker-end="url(#down)"/>
+  <!-- Up arrow -->
+  <line x1="725" y1="420" x2="725" y2="92" stroke="#16a34a" stroke-width="3" marker-end="url(#up)"/>
+
+  <!-- Level 1: START -->
+  <rect x="150" y="76" width="170" height="44" rx="6" fill="#dbeafe" stroke="#2563eb"/>
+  <text x="235" y="103" text-anchor="middle" font-family="Menlo, Consolas, monospace" fill="#0f172a">START</text>
+  <line x1="320" y1="98" x2="420" y2="98" stroke="#94a3b8" stroke-dasharray="4 4"/>
+  <rect x="420" y="76" width="280" height="44" rx="6" fill="#dcfce7" stroke="#16a34a"/>
+  <text x="560" y="96" text-anchor="middle" fill="#0f172a">the result of the parse</text>
+  <text x="560" y="112" text-anchor="middle" font-size="12" font-family="Menlo, Consolas, monospace" fill="#334155">46</text>
+
+  <!-- Level 2: sum -->
+  <line x1="235" y1="120" x2="235" y2="160" stroke="#2563eb" stroke-width="1.5" marker-end="url(#down)"/>
+  <rect x="150" y="162" width="170" height="44" rx="6" fill="#dbeafe" stroke="#2563eb"/>
+  <text x="235" y="189" text-anchor="middle" font-family="Menlo, Consolas, monospace" fill="#0f172a">sum</text>
+  <line x1="320" y1="184" x2="420" y2="184" stroke="#94a3b8" stroke-dasharray="4 4"/>
+  <rect x="420" y="162" width="280" height="44" rx="6" fill="#dcfce7" stroke="#16a34a"/>
+  <text x="560" y="182" text-anchor="middle" fill="#0f172a">sumAction adds the two numbers</text>
+  <text x="560" y="198" text-anchor="middle" font-size="12" font-family="Menlo, Consolas, monospace" fill="#334155">[ 12, '+', 34 ] → 46</text>
+  <line x1="560" y1="160" x2="560" y2="122" stroke="#16a34a" stroke-width="1.5" marker-end="url(#up)"/>
+
+  <!-- Level 3: number + number -->
+  <line x1="205" y1="206" x2="165" y2="246" stroke="#2563eb" stroke-width="1.5" marker-end="url(#down)"/>
+  <line x1="235" y1="206" x2="235" y2="246" stroke="#2563eb" stroke-width="1.5" marker-end="url(#down)"/>
+  <line x1="265" y1="206" x2="305" y2="246" stroke="#2563eb" stroke-width="1.5" marker-end="url(#down)"/>
+  <rect x="110" y="248" width="100" height="44" rx="6" fill="#dbeafe" stroke="#2563eb"/>
+  <text x="160" y="275" text-anchor="middle" font-family="Menlo, Consolas, monospace" fill="#0f172a">number</text>
+  <rect x="215" y="248" width="40" height="44" rx="6" fill="#f8fafc" stroke="#94a3b8"/>
+  <text x="235" y="275" text-anchor="middle" font-family="Menlo, Consolas, monospace" fill="#0f172a">+</text>
+  <rect x="260" y="248" width="100" height="44" rx="6" fill="#dbeafe" stroke="#2563eb"/>
+  <text x="310" y="275" text-anchor="middle" font-family="Menlo, Consolas, monospace" fill="#0f172a">number</text>
+  <line x1="360" y1="270" x2="420" y2="270" stroke="#94a3b8" stroke-dasharray="4 4"/>
+  <rect x="420" y="248" width="280" height="44" rx="6" fill="#dcfce7" stroke="#16a34a"/>
+  <text x="560" y="268" text-anchor="middle" fill="#0f172a">numberAction turns digits into a number</text>
+  <text x="560" y="284" text-anchor="middle" font-size="12" font-family="Menlo, Consolas, monospace" fill="#334155">'12' → 12,  '34' → 34</text>
+  <line x1="560" y1="246" x2="560" y2="208" stroke="#16a34a" stroke-width="1.5" marker-end="url(#up)"/>
+
+  <!-- Level 4: digits -->
+  <line x1="145" y1="292" x2="130" y2="332" stroke="#2563eb" stroke-width="1.5" marker-end="url(#down)"/>
+  <line x1="175" y1="292" x2="190" y2="332" stroke="#2563eb" stroke-width="1.5" marker-end="url(#down)"/>
+  <line x1="295" y1="292" x2="280" y2="332" stroke="#2563eb" stroke-width="1.5" marker-end="url(#down)"/>
+  <line x1="325" y1="292" x2="340" y2="332" stroke="#2563eb" stroke-width="1.5" marker-end="url(#down)"/>
+  <rect x="100" y="334" width="56" height="44" rx="6" fill="#dbeafe" stroke="#2563eb"/>
+  <text x="128" y="361" text-anchor="middle" font-family="Menlo, Consolas, monospace" fill="#0f172a">digit</text>
+  <rect x="162" y="334" width="56" height="44" rx="6" fill="#dbeafe" stroke="#2563eb"/>
+  <text x="190" y="361" text-anchor="middle" font-family="Menlo, Consolas, monospace" fill="#0f172a">digit</text>
+  <rect x="252" y="334" width="56" height="44" rx="6" fill="#dbeafe" stroke="#2563eb"/>
+  <text x="280" y="361" text-anchor="middle" font-family="Menlo, Consolas, monospace" fill="#0f172a">digit</text>
+  <rect x="314" y="334" width="56" height="44" rx="6" fill="#dbeafe" stroke="#2563eb"/>
+  <text x="342" y="361" text-anchor="middle" font-family="Menlo, Consolas, monospace" fill="#0f172a">digit</text>
+  <line x1="370" y1="356" x2="420" y2="356" stroke="#94a3b8" stroke-dasharray="4 4"/>
+  <rect x="420" y="334" width="280" height="44" rx="6" fill="#dcfce7" stroke="#16a34a"/>
+  <text x="560" y="354" text-anchor="middle" fill="#0f172a">each digit, as it is in the text</text>
+  <text x="560" y="370" text-anchor="middle" font-size="12" font-family="Menlo, Consolas, monospace" fill="#334155">'1', '2',  '3', '4'</text>
+  <line x1="560" y1="332" x2="560" y2="294" stroke="#16a34a" stroke-width="1.5" marker-end="url(#up)"/>
+
+  <!-- Bottom: the text -->
+  <rect x="100" y="404" width="600" height="40" rx="6" fill="#f1f5f9" stroke="#cbd5e1"/>
+  <text x="400" y="429" text-anchor="middle" font-size="15" font-family="Menlo, Consolas, monospace" fill="#334155">12+34</text>
+</svg>
