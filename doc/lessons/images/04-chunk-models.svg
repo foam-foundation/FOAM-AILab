@@ -1,0 +1,83 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 880 330" width="760" height="285" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="13">
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="5" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#2563eb"/>
+    </marker>
+  </defs>
+
+  <rect x="0" y="0" width="880" height="330" rx="8" fill="#ffffff"/>
+
+  <text x="440" y="32" text-anchor="middle" font-weight="600" font-size="15" fill="#0f172a">tools/chunk.js: let FOAM read FOAM</text>
+
+  <!-- 1. Model files -->
+  <rect x="20" y="60" width="150" height="110" rx="6" fill="#f1f5f9" stroke="#94a3b8"/>
+  <text x="95" y="84" text-anchor="middle" font-weight="600" fill="#0f172a">Model files</text>
+  <text x="95" y="106" text-anchor="middle" fill="#334155">foam.CLASS</text>
+  <text x="95" y="124" text-anchor="middle" fill="#334155">foam.ENUM</text>
+  <text x="95" y="142" text-anchor="middle" fill="#334155">foam.RELATIONSHIP</text>
+  <text x="95" y="160" text-anchor="middle" font-size="11" fill="#64748b">listed in the POMs</text>
+
+  <line x1="172" y1="115" x2="196" y2="115" stroke="#2563eb" stroke-width="2" marker-end="url(#arrow)"/>
+
+  <!-- 2. FOAM loads them -->
+  <rect x="200" y="60" width="150" height="110" rx="6" fill="#dbeafe" stroke="#2563eb"/>
+  <text x="275" y="84" text-anchor="middle" font-weight="600" fill="#0f172a">FOAM, in Node</text>
+  <text x="275" y="106" text-anchor="middle" fill="#334155">loads the app's POM,</text>
+  <text x="275" y="124" text-anchor="middle" fill="#334155">as a build does,</text>
+  <text x="275" y="142" text-anchor="middle" fill="#334155">with its flags</text>
+  <text x="275" y="160" text-anchor="middle" font-size="11" fill="#64748b">ml, test</text>
+
+  <line x1="352" y1="115" x2="376" y2="115" stroke="#2563eb" stroke-width="2" marker-end="url(#arrow)"/>
+
+  <!-- 3. Specs -->
+  <rect x="380" y="60" width="150" height="110" rx="6" fill="#dbeafe" stroke="#2563eb"/>
+  <text x="455" y="84" text-anchor="middle" font-weight="600" fill="#0f172a">Specs</text>
+  <text x="455" y="106" text-anchor="middle" fill="#334155">the build's models,</text>
+  <text x="455" y="124" text-anchor="middle" fill="#334155">as data, each with</text>
+  <text x="455" y="142" text-anchor="middle" fill="#334155">its file and flags</text>
+  <text x="455" y="160" text-anchor="middle" font-size="11" fill="#64748b">about 3,700</text>
+
+  <line x1="532" y1="115" x2="556" y2="115" stroke="#2563eb" stroke-width="2" marker-end="url(#arrow)"/>
+
+  <!-- 4. Filter -->
+  <rect x="560" y="60" width="140" height="110" rx="6" fill="#fef3c7" stroke="#d97706"/>
+  <text x="630" y="84" text-anchor="middle" font-weight="600" fill="#0f172a">Left out</text>
+  <text x="630" y="106" text-anchor="middle" fill="#334155">FOAM internals,</text>
+  <text x="630" y="124" text-anchor="middle" fill="#334155">refinements, stubs,</text>
+  <text x="630" y="142" text-anchor="middle" fill="#334155">models over --max</text>
+  <text x="630" y="160" text-anchor="middle" font-size="11" fill="#64748b">no chunk</text>
+
+  <line x1="702" y1="115" x2="726" y2="115" stroke="#2563eb" stroke-width="2" marker-end="url(#arrow)"/>
+
+  <!-- 5. Chunks -->
+  <rect x="730" y="60" width="130" height="110" rx="6" fill="#dcfce7" stroke="#16a34a"/>
+  <text x="795" y="84" text-anchor="middle" font-weight="600" fill="#0f172a">Chunks</text>
+  <text x="795" y="106" text-anchor="middle" fill="#334155">each model's own</text>
+  <text x="795" y="124" text-anchor="middle" fill="#334155">text, from its file,</text>
+  <text x="795" y="142" text-anchor="middle" fill="#334155">one file each</text>
+  <text x="795" y="160" text-anchor="middle" font-size="11" fill="#64748b">build/chunks</text>
+
+  <!-- The example, under the boxes -->
+  <text x="440" y="208" text-anchor="middle" font-weight="600" fill="#0f172a">For example</text>
+
+  <rect x="20" y="222" width="330" height="80" rx="6" fill="#f8fafc" stroke="#cbd5e1"/>
+  <text x="34" y="244" font-size="12" font-family="Menlo, Consolas, monospace" fill="#334155">foam3/src/foam/core/ai/dataset/</text>
+  <text x="34" y="262" font-size="12" font-family="Menlo, Consolas, monospace" fill="#334155">  AlpacaSample.js</text>
+  <text x="34" y="286" font-size="12" font-family="Menlo, Consolas, monospace" fill="#334155">foam.ENUM({ name: 'AlpacaSample…</text>
+
+  <line x1="352" y1="262" x2="376" y2="262" stroke="#2563eb" stroke-width="2" marker-end="url(#arrow)"/>
+
+  <rect x="380" y="222" width="150" height="80" rx="6" fill="#f8fafc" stroke="#cbd5e1"/>
+  <text x="394" y="244" font-size="12" font-family="Menlo, Consolas, monospace" fill="#334155">{ name, values,</text>
+  <text x="394" y="262" font-size="12" font-family="Menlo, Consolas, monospace" fill="#334155">  class, id,</text>
+  <text x="394" y="280" font-size="12" font-family="Menlo, Consolas, monospace" fill="#334155">  source, flags }</text>
+
+  <line x1="532" y1="262" x2="726" y2="262" stroke="#2563eb" stroke-width="2" marker-end="url(#arrow)"/>
+  <text x="630" y="254" text-anchor="middle" font-size="11" fill="#64748b">kept: a model app code uses</text>
+
+  <rect x="730" y="222" width="130" height="80" rx="6" fill="#f8fafc" stroke="#cbd5e1"/>
+  <text x="742" y="244" font-size="11" font-family="Menlo, Consolas, monospace" fill="#334155">build/chunks/</text>
+  <text x="742" y="260" font-size="11" font-family="Menlo, Consolas, monospace" fill="#334155">foam/core/ai/</text>
+  <text x="742" y="276" font-size="11" font-family="Menlo, Consolas, monospace" fill="#334155">dataset/Alpaca</text>
+  <text x="742" y="292" font-size="11" font-family="Menlo, Consolas, monospace" fill="#334155">SampleStatus.js</text>
+</svg>

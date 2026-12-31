@@ -467,52 +467,162 @@ shows. The best place for breakpoints is in the actions.
 
 ### Models and tests: let FOAM read FOAM
 
-A FOAM model is JavaScript: `foam.CLASS({ ... })` is a function call, and the
-object between the parentheses is the model's **spec**. A grammar for
-JavaScript would be a large project, and FOAM already reads its own models
-every time it builds. So a short Node script lets FOAM do it: open
-[`tools/chunk.js`](https://github.com/foam-foundation/FOAM-AILab/blob/lesson-04/tools/chunk.js).
+The next kind of file is the one a FOAM developer writes most: models. A model
+describes a class by its properties, methods, actions, listeners and what it
+depends on, and FOAM turns that one description into a working class, with
+the machinery an app needs around it. Models are what the dataset most needs
+to teach.
 
-When Node runs a model file, `foam.CLASS` registers the spec: it records the
-file it came from in `spec.source`, and stores it in `foam.UNUSED`, under the
-model's id, with a factory that creates the class the first time it's needed.
-Once the class is created, the spec moves to `foam.USED`. Relationships go to
-a list of their own, `foam.__RELATIONSHIPS__`. So after loading, every model
-of the build is there, as data:
+Previously, a regular expression cut each `.js` file where a definition, such
+as `foam.CLASS(`, starts a line. Cutting a model out of its file is the easy
+part. The hard part is deciding which models to keep, and we need that
+control, because we're crawling foam3 itself. Much of it is FOAM's own
+machinery, such as its class system and the code that turns models into Java:
+code an app developer never writes, which would only mislead the LLM about how
+to build an app with FOAM.
+
+To decide, we need to know things about each model: its package, what it
+extends, whether it's a test, a refinement of another class or an empty stub,
+and whether the build includes it at all. We could find those out with more
+regular expressions, one for each fact, or leave the decision to the LLM, with
+rules in the prompt such as "skip FOAM's internals". Both get complicated
+quickly, and both are guesses about something FOAM already knows exactly. It's
+the same trap as with the docs: whatever the cutting doesn't know, the prompt
+has to make up for, with rule after rule, until it's as long and as hard to
+maintain as the 2,500-word prompt we started from.
+
+A model is written in JavaScript, but it isn't tied to JavaScript: FOAM reads
+the same definition to generate Java, to build views, to store objects in a
+DAO. It's data about a class, and FOAM is built to do all sorts of things with
+it. So we let FOAM read the models, and ask it what we need to know: FOAM
+decides which models are kept, and the files give their text.
+
+When FOAM loads a model file, each `foam.CLASS({ ... })`, `foam.ENUM`,
+`foam.INTERFACE` or `foam.RELATIONSHIP` call registers its **spec**, the object
+between the parentheses, and records the file it came from. Take the enum
+`AlpacaSampleStatus`, as it's written in
+`foam3/src/foam/core/ai/dataset/AlpacaSample.js`:
 
 ```js
+foam.ENUM({
+  package: 'foam.core.ai.dataset',
+  name: 'AlpacaSampleStatus',
+
+  values: [
+    { name: 'NEW',       label: 'New'       },
+    { name: 'CREATED',   label: 'Created'   },
+    { name: 'DIRTY',     label: 'Dirty'     },
+    { name: 'DISCARDED', label: 'Discarded' }
+  ]
+});
+```
+
+After loading, FOAM holds its spec, the same object with a few keys added:
+
+```js
+{
+  package: 'foam.core.ai.dataset',
+  name:    'AlpacaSampleStatus',
+  values:  [ { name: 'NEW', label: 'New' }, ... ],
+  // added by foam.ENUM:
+  class:   'foam.lang.EnumModel',
+  id:      'foam.core.ai.dataset.AlpacaSampleStatus',
+  source:  '.../foam3/src/foam/core/ai/dataset/AlpacaSample.js',
+  order:   2651,
+  flags:   [ 'js', 'java' ]
+}
+```
+
+Everything we need to decide is there: what the model is, which file it's in,
+and which build flags it was loaded under.
+
+The idea for how to load them came from FOAM's own build. `build.sh` runs a
+Node application, `foam3/tools/build.js`, and it loads FOAM into Node to read
+every model listed in the POMs, then generates the Java and the JavaScript from
+them. FOAM has very few outside dependencies, and since the build needs Node,
+everyone who builds FOAM already has it. So we did the same: no new tools to
+install, nothing new to invent, just FOAM loading FOAM, the way its own build
+does.
+
+We wrote a Node script that does this,
+[`tools/chunk.js`](https://github.com/foam-foundation/FOAM-AILab/blob/lesson-04/tools/chunk.js). You took it from the tag at the
+beginning of the lesson, so open it, and let's look at the parts worth
+knowing. It loads FOAM with four lines:
+
+```js
+// ROOT is the app's folder
 require(path.join(ROOT, 'foam3/src/foam_node.js'));   // the global foam, set up for Node
 foam.flags.test    = true;                             // tests load only under the test flag
 foam.setFlags.test = true;
 require(path.join(ROOT, 'pom.js'));                    // the app's POM, as a build loads it
 ```
 
+Which files load depends on the build flags, the same as in a build:
+
+- **`js` and `java`** are on by default in Node (`foam_node.js` sets them), so every model meant for JavaScript, Java or both is loaded.
+- **`ml`** is turned on by the app's own POM, with `setFlags: { ml: true }`, which you [added at the start of the series](00-setup.md#5-the-proper-way-setflags-in-the-apps-pom). It's on in every build of this app, so the dataset and training models are loaded too.
+- **`test`** is off in a normal build, so `chunk.js` turns it on itself, before loading the POM. Tests are models too, and worth chunking: they show how code is used. We first tried finding them by folder, any file in a `test` folder, but most of them weren't loaded at all, since a POM lists its tests only under the `test` flag. With the flag on, the build's own tests load, and about 170 of them fit in a chunk, most with `runTest` in Java.
+
 The app's POM lists foam3's POM first, then every model file of foam3 and the
-app, and its `setFlags`, such as `ml`, decide which files are in, exactly as in
-the build. That takes under a second, for about 3,700 models.
+app. Loading them all takes under a second, for about 3,700 models.
 
-`chunk.js` then writes each spec back as source, `foam.CLASS({ ... });`, one
-chunk per model. It can't use `JSON.stringify`: a spec holds functions, classes
-and FOAM objects, which JSON drops or turns into plain data. Its `print_`
-writes each value as code: a function as written, a class by its id, a FOAM
-object as the code that creates it.
+> 💡 **Curious?** Each spec is registered in `foam.UNUSED`, under the model's
+> id, with a factory that creates the class the first time it's needed; once
+> it's created, the spec moves to `foam.USED`. Relationships are created right
+> away, and their specs go to a list of their own, `foam.__RELATIONSHIPS__`.
+> `chunk.js` reads all three. For more on models, classes and relationships, the basics
+> of FOAM, see the [FOAM tutorial](https://github.com/foam-foundation/foam3/blob/development/doc/tutorials/foam-tutorial.md),
+> the one recommended before this series, where you built FOAM-Recipes.
 
-**One model, one chunk, up to `--max` characters.** A model that fits, 4,000
-characters by default, is one chunk, whole, so it shows how its properties,
-methods and actions work together. A bigger one is left out. We tried cutting
-big models into one chunk per property or method, and the LLM started making
-up tasks: given one property of the dataset generator, `items`, it wrote a
-sample that overrides `items` in a subclass, something no one would do. A
-member on its own has nothing to say.
+With every spec loaded, `chunk.js`'s `main` goes through them, and turns each
+model worth keeping into a chunk:
 
-`chunk.js` also leaves out what would only confuse a model learning to use
+```js
+for ( const { type, spec } of loadModels_() ) {
+
+  // Skips the model unless its file is inside one of the given folders.
+  if ( ! dirs.some(d => spec.source.startsWith(d)) ) continue;
+
+  models++;
+  // Filters out models that don't qualify for the dataset, grouping them by reason.
+  const reason = skipReason_(type, spec);
+  if ( reason ) {
+    skipped[reason] = (skipped[reason] || 0) + 1;
+    continue;
+  }
+
+  // The whole model is one chunk, its text as written; a model FOAM generated
+  // has no text of its own, and a model over max characters is left out.
+  const chunk = chunkOf_(type, spec);
+  if ( ! chunk ) {
+    skipped['generated'] = (skipped['generated'] || 0) + 1;
+    continue;
+  }
+  if ( type !== 'RELATIONSHIP' && chunk.payload.length > max ) {
+    skipped['over --max'] = (skipped['over --max'] || 0) + 1;
+    continue;
+  }
+  chunks.push(chunk);
+}
+```
+
+![Model files are loaded by FOAM in Node, as a build loads them; each spec is filtered, and the kept models' own text is written to build/chunks](images/04-chunk-models.svg)
+
+That's the heart of `main`, and the code and its comments say what each step
+does. The one part worth a closer look is how a kept model becomes its chunk.
+The spec decided that the model is kept; the chunk is the model's own text,
+cut from its file, exactly as it was written, comments and all. `chunkOf_` finds it by reading the file from the line where
+the definition starts, `foam.CLASS(` or `foam.ENUM(`, to the parenthesis that
+closes the call. A model FOAM generated itself, such as the client class it
+makes for an interface, has no text of its own, so it gives no chunk.
+
+`chunk.js` leaves out what would only confuse a model learning to use
 FOAM:
 
 - **FOAM's internals:** packages such as `foam.lang` and `foam.parse`, refinements, and models that extend `foam.lang` classes.
-- **Stubs:** a model with no properties, methods or anything else, only a header and documentation. `FileCrawler.js`, the crawler's client companion, is one: its point is in the POM, which lists it next to `FileCrawler.java`, and a chunk of one model can't show that.
-
-Tests are models too, so they come along: about 170 of them fit, most with
-`runTest` in Java.
+- **Stubs:** a model with no properties, methods or anything else, only a header and documentation. 
+- **Generated models:** classes FOAM makes itself, such as the client and proxy classes of an interface, or the junction class of a relationship.
+- **Models over `--max` characters,** 4,000 by default. A chunk is always one model, whole, so it shows how its properties, methods and actions work together; a bigger model is left out rather than cut. Cut-off pieces confuse the LLM: we tried one chunk per property or method, and it started making up tasks. 
 
 Try it on the dataset models:
 
@@ -521,11 +631,46 @@ node tools/chunk.js foam3/src/foam/core/ai/dataset
 ```
 
 It prints each chunk, then a summary: how many models, how many chunks, and
-why the others were skipped. With `--write`, it writes each chunk to a file
-under `build/chunks`, named after its model:
-`build/chunks/foam/core/ai/dataset/AlpacaSampleStatus.js`.
+why the others were skipped. With `--write`, it writes each chunk to its own
+file under `build/chunks` instead, named after its model, such as
+`build/chunks/foam/core/ai/dataset/AlpacaSampleStatus.js`: generated files,
+where a build puts what it generates.
+
+> 💡 **Note:** `build/chunks` is cleaned like the rest of `build/`. A build with
+> `-c`, such as `./build.sh -Jdemo,vault -jc`, empties `build/`, chunks
+> included, so write them again after it. The `chunk-models` job, next, does
+> that for you.
 
 TODO screenshot: `build/chunks` in a file tree.
+
+### Run it as a job: `ShellJob`
+
+`chunk.js` runs in Node, and the generator reads its chunks on the server. To
+write them again after a build without leaving the app, the `chunk-models`
+script runs `chunk.js` as a job:
+
+```java
+import foam.core.job.ShellJob;
+import foam.dao.DAO;
+
+// A ShellJob runs a shell command on the server and shows its output in the job's Output.
+ShellJob job = new ShellJob(x);
+job.setTitle(currentScript.getId());
+job.setScript("node tools/chunk.js foam3/src --write");
+((DAO) x.get("jobDAO")).put(job);
+```
+
+A `ShellJob` runs any command on the server, in a subprocess, and adds each
+line it prints to the job's Output. The generator's job is a `BatchJob`, with
+items and checkpoints; this one only runs a command. Run **chunk-models** from
+**ML Lab → Scripts**, and open it in **ML Lab → Jobs**: its Output ends with the
+summary, such as `3762 models, 2286 chunks written to build/chunks`.
+
+- **The server runs `node`,** with its own PATH. If it can't find it, the Output says so, and the job fails.
+- **Submitting a `ShellJob` needs its own permission,** `job.create.foam.core.job.ShellJob`, since it runs whatever command it's given. The admin user has it.
+
+More on `ShellJob` and the other kinds of job is in the
+[Jobs guide](https://github.com/foam-foundation/foam3/blob/development/doc/guides/Jobs.md).
 
 ### Journals: one record each
 
@@ -560,35 +705,6 @@ is, how good the samples are, and what a run costs. At 4,000 characters, 80%
 of foam3's models fit, but only 36% of its model source, since the big models
 hold most of it. A bigger `--max` keeps more, at the cost of longer prompts:
 worth it, if each big model gives more samples, one pattern each.
-
-### Run it as a job: `ShellJob`
-
-`chunk.js` runs in Node, and the generator reads its chunks on the server. A
-build clears `build/`, chunks included, so they have to be written again after
-every build. The `chunk-models` script does that from the app, as a job:
-
-```java
-import foam.core.job.ShellJob;
-import foam.dao.DAO;
-
-// A ShellJob runs a shell command on the server and shows its output in the job's Output.
-ShellJob job = new ShellJob(x);
-job.setTitle(currentScript.getId());
-job.setScript("node tools/chunk.js foam3/src --write");
-((DAO) x.get("jobDAO")).put(job);
-```
-
-A `ShellJob` runs any command on the server, in a subprocess, and adds each
-line it prints to the job's Output. The generator's job is a `BatchJob`, with
-items and checkpoints; this one only runs a command. Run **chunk-models** from
-**ML Lab → Scripts**, and open it in **ML Lab → Jobs**: its Output ends with the
-summary, such as `3762 models, 2286 chunks written to build/chunks`.
-
-- **The server runs `node`,** with its own PATH. If it can't find it, the Output says so, and the job fails.
-- **Submitting a `ShellJob` needs its own permission,** `job.create.foam.core.job.ShellJob`, since it runs whatever command it's given. The admin user has it.
-
-More on `ShellJob` and the other kinds of job is in the
-[Jobs guide](https://github.com/foam-foundation/foam3/blob/development/doc/guides/Jobs.md).
 
 ## 4. A prompt for each kind of chunk
 

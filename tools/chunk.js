@@ -54,10 +54,10 @@ const ROOT = path.resolve(__dirname, '..');
 // Where --write puts the chunks, one file each.
 const OUT  = path.join(ROOT, 'build/chunks');
 
-// Keys foam.CLASS adds to a spec when it registers it: the model's id, the
-// file it came from, the order it was loaded in, and the build flags it was
-// loaded under. They aren't in the model file, so the chunks leave them out.
-const OMITTED_KEYS = [ 'id', 'source', 'order', 'flags' ];
+// A line where a definition starts, such as foam.CLASS({ ... }) or a helper
+// that defines a class, such as foam.RULE_PREDICATE({ ... }): the files are cut
+// there, and each piece is matched to the spec FOAM loaded from it.
+const DEFINITION = /^(?=[ \t]*foam\.[A-Z][A-Z0-9_]*\s*\()/m;
 
 // Maps a spec's class to the declaration type we use; CLASS is the default.
 const DECLARATION_TYPES = {
@@ -141,110 +141,97 @@ function skipReason_(type, spec) {
 /**
  * A model or relationship as one chunk, { id, payload }, for example:
  *   { id: 'foam/core/ai/dataset/AlpacaSample.js',
- *     payload: "foam.CLASS({ package: 'foam.core.ai.dataset', name: 'AlpacaSample', ... });\n" }
+ *     payload: "foam.CLASS({\n  package: 'foam.core.ai.dataset',\n  name: 'AlpacaSample', ..." }
  *
- * A spec's keys for models are properties of foam.lang.Model, such as
- * package, name, extends, properties, methods and documentation. A
- * relationship's are properties of foam.dao.Relationship, such as
- * sourceModel, targetModel, forwardName and cardinality. payload_ leaves out
- * the keys FOAM adds when it registers a spec.
+ * The spec decides which models are kept; the payload is the model's own text,
+ * taken from its file as it was written, comments included. A spec with no
+ * text of its own, such as a class FOAM generates from an interface, gives
+ * null.
  */
 function chunkOf_(type, spec) {
   // A relationship's id is its source model plus its forwardName, such as
   // foam/core/auth/User/relationships/grants.js: a model can have many
   // relationships, but only one per forwardName.
-  if ( type === 'RELATIONSHIP' ) {
-    const file = path.join(...spec.sourceModel.split('.'), 'relationships', spec.forwardName + '.js');
-    return { id: file, payload: payload_(type, spec) };
-  }
+  const id = type === 'RELATIONSHIP' ?
+    path.join(...spec.sourceModel.split('.'), 'relationships', spec.forwardName + '.js') :
+    path.join(...(spec.package || '').split('.'), spec.name + '.js');
 
-  const file = path.join(...(spec.package || '').split('.'), spec.name + '.js');
-  return { id: file, payload: payload_(type, spec) };
+  const text = textOf_(type, spec);
+  return text && { id, payload: text + '\n' };
 }
 
-/**
- * foam.CLASS, foam.ENUM, foam.INTERFACE or foam.RELATIONSHIP, around a spec printed as source.
- */
-function payload_(type, spec) {
-  const written = {};
-  for ( const [ key, value ] of Object.entries(spec) ) {
-    if ( OMITTED_KEYS.includes(key) )              continue;
-    if ( key === 'class' && DECLARATION_TYPES[value] ) continue;
-    written[key] = value;
-  }
-  return 'foam.' + type + '(' + print_(written, '') + ');\n';
-}
+const definitions_ = {};
 
 /**
- * Turns a loaded value back into source code, so each chunk reads like the
- * model file a developer wrote and still loads as it is. JSON.stringify
- * wouldn't do: it drops functions and turns FOAM objects and classes into
- * plain data.
+ * The definitions written in a file, read once per file: from each line where
+ * a definition starts to the parenthesis that closes its call, so a comment or
+ * a string that mentions foam.CLASS( doesn't cut it short.
  */
-function print_(value, indent) {
-  if ( typeof value === 'string' ) {
-    if ( ! value.includes('\n') ) {
-      return "'" + value.replace(/\\/g, '\\\\').replace(/'/g, "\\'") + "'";
+function definitionsIn_(file) {
+  if ( ! definitions_[file] ) {
+    const text  = fs.readFileSync(file, 'utf8');
+    const found = [];
+    const start = new RegExp(DEFINITION.source, 'gm');
+    let m;
+    while ( ( m = start.exec(text) ) ) {
+      const from = text.indexOf('foam.', m.index);
+      const to   = closingParen_(text, text.indexOf('(', from));
+      if ( to > 0 ) found.push(text.slice(from, to + 1) + ( text[to + 1] === ';' ? ';' : '' ));
+      start.lastIndex = Math.max(start.lastIndex + 1, m.index + 1);
     }
-    return '`' + value.replace(/\\/g, '\\\\').replace(/`/g, '\\`').replace(/\$\{/g, '\\${') + '`';
+    definitions_[file] = found;
   }
-
-  // A class, such as of: foam.core.auth.User; an enum's class is an object, not a function.
-  if ( isClass_(value) ) return value.id;
-
-  if ( typeof value === 'function' ) return value.toString();
-
-  if ( Array.isArray(value) ) {
-    const items = value.map(v => print_(v, indent + '  '));
-    const short = '[ ' + items.join(', ') + ' ]';
-    if ( short.length <= 60 && ! short.includes('\n') ) return short;
-    return '[\n' + items.map(i => indent + '  ' + i).join(',\n') + '\n' + indent + ']';
-  }
-
-  if ( value instanceof RegExp ) return value.toString();
-
-  if ( foam.lang.FObject.isInstance(value) ) {
-    if ( foam.lang.AbstractEnum.isInstance(value) ) return value.cls_.id + '.' + value.name;
-    const set = {};
-    for ( const p of value.cls_.getAxiomsByClass(foam.lang.Property) ) {
-      if ( value.hasOwnProperty(p.name) ) set[p.name] = value[p.name];
-    }
-    return value.cls_.id + '.create(' + ( Object.keys(set).length ? print_(set, indent) : '' ) + ')';
-  }
-
-  if ( value && typeof value === 'object' ) {
-    const entries = [];
-    for ( const [ key, v ] of Object.entries(value) ) {
-      if ( v === undefined ) continue;
-      entries.push(entry_(key, v, indent + '  '));
-    }
-
-    // A small object stays on one line, as a short array does.
-    const short = '{ ' + entries.join(', ') + ' }';
-    if ( short.length <= 60 && ! short.includes('\n') ) return short;
-    return '{\n' + entries.map(e => indent + '  ' + e).join(',\n') + '\n' + indent + '}';
-  }
-
-  return String(value);
+  return definitions_[file];
 }
 
 /**
- * Whether a value is a FOAM class: it has a model and a prototype, which an object made from it doesn't.
+ * The index of the parenthesis that closes the one at open, skipping strings,
+ * template strings, comments and regular expressions; -1 if there is none.
  */
-function isClass_(value) {
-  return !! ( value && value.model_ && value.prototype );
+function closingParen_(text, open) {
+  let depth = 0;
+  for ( let i = open ; i < text.length ; i++ ) {
+    const c = text[i];
+    if ( c === '/' && text[i + 1] === '/' ) { i = text.indexOf('\n', i); if ( i < 0 ) return -1; continue; }
+    if ( c === '/' && text[i + 1] === '*' ) { i = text.indexOf('*/', i + 2) + 1; if ( i <= 0 ) return -1; continue; }
+    if ( c === '"' || c === "'" || c === '`' ) {
+      for ( i++ ; i < text.length && text[i] !== c ; i++ ) if ( text[i] === '\\' ) i++;
+      continue;
+    }
+    // A regular expression, such as /['"]/, where a / follows an operator, a bracket, => or return
+    if ( c === '/' && /(?:[(,=:[!&|?{};>]|\breturn)\s*$/.test(text.slice(Math.max(0, i - 20), i)) ) {
+      let inClass = false;
+      for ( i++ ; i < text.length && text[i] !== '\n' ; i++ ) {
+        if ( text[i] === '\\' ) { i++; continue; }
+        if ( text[i] === '[' ) inClass = true;
+        else if ( text[i] === ']' ) inClass = false;
+        else if ( text[i] === '/' && ! inClass ) break;
+      }
+      continue;
+    }
+    if ( c === '(' ) depth++;
+    if ( c === ')' && --depth === 0 ) return i;
+  }
+  return -1;
 }
 
 /**
- * key: value; a method written as code() { ... } is printed as it is.
+ * The text of one spec in its file: the definition whose first name is the
+ * spec's, or for a relationship, whose models and forwardName are. An enum,
+ * an interface or a relationship is written with its own call; a class can
+ * also come from a helper, such as foam.RULE_PREDICATE.
  */
-function entry_(key, value, indent) {
-  if ( typeof value === 'function' && ! isClass_(value) ) {
-    const text = value.toString();
-    if ( text.startsWith(key + '(') || text.startsWith('async ' + key + '(') ) return text;
-  }
-  const name = /^[A-Za-z_$][\w$]*$/.test(key) ? key : "'" + key + "'";
-  return name + ': ' + print_(value, indent);
+function textOf_(type, spec) {
+  const quoted = value => new RegExp('[\'"]' + String(value).replace(/[.$]/g, '\\$&') + '[\'"]');
+  return definitionsIn_(spec.source).find(text => {
+    if ( type !== 'CLASS' && ! text.startsWith('foam.' + type + '(') ) return false;
+    if ( type === 'RELATIONSHIP' ) {
+      return quoted(spec.sourceModel).test(text) && quoted(spec.targetModel).test(text) &&
+        ( ! /forwardName\s*:/.test(text) || quoted(spec.forwardName).test(text) );
+    }
+    const name = text.match(/\bname\s*:\s*['"]([^'"]+)['"]/);
+    return name && name[1] === spec.name;
+  }) || null;
 }
 
 /**
@@ -285,8 +272,13 @@ function main(args) {
       continue;
     }
 
-    // The whole model is one chunk; a model over max characters is left out.
+    // The whole model is one chunk, its text as written; a model FOAM generated
+    // has no text of its own, and a model over max characters is left out.
     const chunk = chunkOf_(type, spec);
+    if ( ! chunk ) {
+      skipped['generated'] = (skipped['generated'] || 0) + 1;
+      continue;
+    }
     if ( type !== 'RELATIONSHIP' && chunk.payload.length > max ) {
       skipped['over --max'] = (skipped['over --max'] || 0) + 1;
       continue;
